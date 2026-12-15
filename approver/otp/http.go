@@ -57,7 +57,9 @@ func loopback(host string) bool {
 
 type refKey struct{}
 
-func withRef(ctx context.Context, ref string) context.Context { return context.WithValue(ctx, refKey{}, ref) }
+func withRef(ctx context.Context, ref string) context.Context {
+	return context.WithValue(ctx, refKey{}, ref)
+}
 
 // MessageRef returns the short reference of the message being sent, for a Sender that wants to pass it on to its
 // provider. It is the same reference the message text and the page show.

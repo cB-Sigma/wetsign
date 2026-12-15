@@ -556,8 +556,9 @@ func TestWrongStateAndReplay(t *testing.T) {
 	if cb := w.callback(&forged); cb.Code == 200 {
 		t.Fatal("forged state accepted")
 	}
-	if !strings.Contains(w.rejections(), "state does not belong") {
-		t.Fatalf("reason: %s", w.rejections())
+	// It is dropped at the callback and does not spend one of the approval's attempts.
+	if r := w.rejections(); r != "" {
+		t.Fatalf("a forged callback was counted as an attempt: %s", r)
 	}
 	// A state without an approval ID, and one for an approval that was never started.
 	for _, s := range []string{"nodot", "unknown.x"} {

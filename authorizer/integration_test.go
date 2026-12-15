@@ -6,8 +6,13 @@ package authorizer
 // and a configuration generated into a temporary directory.
 //
 //	WETSIGN_ENVOY_IMAGE    default envoyproxy/envoy:v1.32-latest
-//	WETSIGN_TRAEFIK_IMAGE  default ghcr.io/traefik/traefik:v3.2 (the same image as traefik:v3.2 on Docker Hub)
+//	WETSIGN_TRAEFIK_IMAGE  default ghcr.io/traefik/traefik:v3.3 (the same image as traefik:v3.3 on Docker Hub);
+//	                       3.3 is the first release whose ForwardAuth accepts forwardBody (3.2.5 refuses the field)
 //	WETSIGN_TRAEFIK_BIN    a traefik binary to run as a process instead of the image
+//
+// Each test first runs the proxy without the header rules of the examples ("defaults") and records what it does with
+// Wetsign-Receipt and Wetsign-Approval, then runs the numbered checks against the example configuration. The
+// numbers in the log lines follow examples/envoy/README.md and examples/traefik/README.md.
 
 import (
 	"bytes"
@@ -849,7 +854,6 @@ func traefikConfig(t *testing.T, w *world, hygiene bool) string {
       forwardAuth:
         address: http://%s/authz
         forwardBody: true
-        preserveRequestMethod: true
         maxBodySize: %d
         trustForwardHeader: false
         authRequestHeaders: [X-User, Cookie, Content-Type, Content-Encoding, Wetsign-Approval]

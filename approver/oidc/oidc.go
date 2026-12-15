@@ -644,8 +644,16 @@ func (a *Approver) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := a.host.Session(ctx, approvalID, a.cfg.ID); err != nil {
+	sess, err := a.host.Session(ctx, approvalID, a.cfg.ID)
+	if err != nil {
 		page(w, http.StatusGone, false)
+		return
+	}
+	// A callback whose state is not this approval's is dropped here, before it can count as an attempt: anyone
+	// can call this endpoint, and only the holder of the state may spend the approval's attempts.
+	var started state
+	if json.Unmarshal(sess.State, &started) != nil || subtle.ConstantTimeCompare([]byte(sha256hex(st)), []byte(started.StateHash)) != 1 {
+		page(w, http.StatusForbidden, false)
 		return
 	}
 	resp := response{State: st, Code: q.Get("code"), Error: q.Get("error")}
