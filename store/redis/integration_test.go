@@ -107,12 +107,18 @@ func startValkey(t *testing.T) (string, func()) {
 	if err := exec.Command("docker", "info").Run(); err != nil {
 		t.Skip("the docker daemon is not reachable")
 	}
+	// Output, not CombinedOutput: when the image is not cached, docker prints the pull's progress on standard
+	// error, and only the container ID on standard output.
 	out, err := exec.Command("docker", "run", "-d", "-p", "127.0.0.1::6379", image,
-		"valkey-server", "--save", "", "--appendonly", "no").CombinedOutput()
+		"valkey-server", "--save", "", "--appendonly", "no").Output()
 	if err != nil {
-		t.Skipf("cannot start %s: %v: %s", image, err, strings.TrimSpace(string(out)))
+		t.Skipf("cannot start %s: %v", image, err)
 	}
-	id := strings.TrimSpace(string(out))
+	lines := strings.Fields(string(out))
+	if len(lines) == 0 {
+		t.Fatalf("docker run printed no container ID")
+	}
+	id := lines[len(lines)-1]
 	stopped := false
 	stop := func() {
 		if !stopped {
