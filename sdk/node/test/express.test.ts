@@ -9,6 +9,7 @@ interface Run {
   body: unknown;
   raw: string | undefined;
   receipt: string | undefined;
+  receiptId: string | undefined;
   receiptHeader: unknown;
   account: unknown;
 }
@@ -28,6 +29,7 @@ describe.skipIf(!HAVE_BIN)('Express 5', () => {
           body: Buffer.isBuffer(req.body) ? req.body.toString('utf8') : req.body,
           raw: req.rawBody?.toString('utf8'),
           receipt: req.wetsign?.receipt,
+          receiptId: req.wetsign?.receiptId,
           receiptHeader: req.headers['wetsign-receipt'],
           account: req.headers['x-account'],
         });
@@ -113,6 +115,7 @@ describe.skipIf(!HAVE_BIN)('Express 5', () => {
     expect(runs[0].method).toBe('POST');
     expect(runs[0].receipt).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+$/);
     expect(runs[0].receiptHeader).toBe(runs[0].receipt);
+    expect(runs[0].receiptId).toMatch(/.+/);
     expect(app.audits.some((e) => e.event === 'wetsign.released' && e.receipt === runs[0].receipt)).toBe(true);
 
     const again = await call(app, 'POST', '/api/filing', { user: 'alice', body: bytes, contentType: 'application/json', headers: { 'wetsign-approval': token } });

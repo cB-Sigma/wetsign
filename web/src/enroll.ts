@@ -64,7 +64,7 @@ const css =
   border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_surface);
 }
 .msg .icon, .msg .spinner { margin-top: 0.15em; }
-.msg.error { border-color: var(--_danger); }
+.msg.error { border-color: var(--_danger); color: var(--_fg); }
 .msg.error > .icon { color: var(--_danger); }
 .msg.success { border-color: var(--_success); }
 .msg.success > .icon { color: var(--_success); }
@@ -259,7 +259,7 @@ export class WetsignEnroll extends HTMLElement {
         'li',
         { 'data-mode': c.mode, 'data-id': c.id },
         h('span', { class: 'cred-icon' }, icon(MODE_ICONS[c.mode] || 'shield')),
-        h('span', { class: 'cred-text' }, name, h('span', { class: 'meta' }, capital(kind) + ' · added ' + day(c.created_at)), ready),
+        h('span', { class: 'cred-text' }, name, h('span', { class: 'meta' }, (c.label ? capital(kind) + ' · added ' : 'Added ') + day(c.created_at)), ready),
         remove,
       );
     });

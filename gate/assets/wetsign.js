@@ -546,6 +546,7 @@ dialog {
   color: var(--_fg);
   box-shadow: 0 24px 64px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12);
   overscroll-behavior: contain;
+  scroll-padding-bottom: 5rem;
 }
 dialog::backdrop { background: rgb(15 18 22 / 0.55); }
 .body { display: flex; flex-direction: column; gap: 1.25rem; padding: 1.5rem 1.5rem 1.25rem; }
@@ -641,6 +642,7 @@ ol.steps li::before {
 .footer {
   display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;
   padding: 0.75rem 1.5rem; border-top: 1px solid var(--_border); background: var(--_surface);
+  position: sticky; bottom: 0;
 }
 .countdown { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--_muted); font-variant-numeric: tabular-nums; }
 .countdown:empty { display: none; }
@@ -1424,7 +1426,7 @@ ol.steps li::before {
   border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_surface);
 }
 .msg .icon, .msg .spinner { margin-top: 0.15em; }
-.msg.error { border-color: var(--_danger); }
+.msg.error { border-color: var(--_danger); color: var(--_fg); }
 .msg.error > .icon { color: var(--_danger); }
 .msg.success { border-color: var(--_success); }
 .msg.success > .icon { color: var(--_success); }
@@ -1598,7 +1600,7 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
           "li",
           { "data-mode": c.mode, "data-id": c.id },
           h("span", { class: "cred-icon" }, icon(MODE_ICONS[c.mode] || "shield")),
-          h("span", { class: "cred-text" }, name, h("span", { class: "meta" }, capital(kind) + " · added " + day(c.created_at)), ready),
+          h("span", { class: "cred-text" }, name, h("span", { class: "meta" }, (c.label ? capital(kind) + " · added " : "Added ") + day(c.created_at)), ready),
           remove
         );
       });

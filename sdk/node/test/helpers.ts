@@ -12,7 +12,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const BIN = process.env.WETSIGN_BIN || resolve(here, '..', '..', '..', 'bin', 'wetsign');
 export const HAVE_BIN = existsSync(BIN);
 if (!HAVE_BIN) {
-  console.warn(`\nwetsign tests SKIPPED: no engine binary at ${BIN}. Run \`make build\` in the repository root, or set WETSIGN_BIN.\n`);
+  process.stderr.write(`\nwetsign tests SKIPPED: no engine binary at ${BIN}. Run \`make build\` in the repository root, or set WETSIGN_BIN.\n\n`);
 }
 
 /** Who is signed in, in these tests: the X-User header (a stand-in for the app's own session). */
