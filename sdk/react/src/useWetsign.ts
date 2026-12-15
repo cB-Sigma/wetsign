@@ -8,9 +8,10 @@ export type WetsignFetch = (input: RequestInfo | URL, init?: RequestInit) => Pro
 export interface UseWetsign {
   /**
    * fetch, with the approval step. Resolves with the final response once the action went through (or once the
-   * server answered without asking for an approval). Rejects with a WetsignError when the person cancelled, the
-   * server refused, or the request could not be sent. One request at a time: a second call while one is open
-   * rejects at once with code "busy".
+   * server answered without asking for an approval: with a server that asks only when a request looks automated,
+   * the answer looks the same either way; `waiting` became true only if the person was asked). Rejects with a
+   * WetsignError when the person cancelled, the server refused, or the request could not be sent. One request at
+   * a time: a second call while one is open rejects at once with code "busy". Unmounting cancels an open approval.
    */
   fetch: WetsignFetch;
   /** True from the moment the request is sent until it went through or did not. */
@@ -31,8 +32,6 @@ interface State {
 
 const IDLE: State = { pending: false, waiting: false, error: null };
 
-/** The browser package's problem type for an approval request; the hook only watches for it to set `waiting`. */
-const APPROVAL_REQUIRED = 'urn:wetsign:problem:approval-required';
 const REFUSED = 'urn:wetsign:problem:refused';
 
 async function problemOf(res: Response): Promise<{ type?: unknown; detail?: unknown; wetsign?: { code?: unknown } } | null> {
@@ -58,6 +57,7 @@ async function send(
   s: WetsignSettings,
   busy: { current: boolean },
   update: (next: State) => void,
+  signal: AbortSignal | undefined,
 ): Promise<Response> {
   if (busy.current) {
     throw new WetsignError('busy', 'An approval is already open for this action. Finish or cancel it first.');
@@ -67,19 +67,22 @@ async function send(
   update({ pending: true, waiting: false, error: null });
   try {
     const mod = await loadWetsign();
-    const base: typeof globalThis.fetch = s.fetch ?? ((i, n) => globalThis.fetch(i, n));
-    // Watches the answers for the approval request, so the page can say it is waiting for the person.
-    const watching: typeof globalThis.fetch = async (i, n) => {
-      const res = await base(i, n);
-      if (!asked && res.status === 401 && (await problemOf(res))?.type === APPROVAL_REQUIRED) {
+    const res = await mod.wetsignFetch(input, init, {
+      endpoint: s.endpoint,
+      enrollUrl: s.enrollUrl,
+      fetch: s.fetch,
+      // What the page saw about who is driving it goes with the request, unless switched off.
+      evidence: s.evidence === false ? false : undefined,
+      // Unmounting cancels an open approval (the server is told).
+      signal,
+      onApprovalStart: () => {
         asked = true;
         update({ pending: true, waiting: true, error: null });
-      }
-      return res;
-    };
-    const res = await mod.wetsignFetch(input, init, { endpoint: s.endpoint, enrollUrl: s.enrollUrl, fetch: watching });
+      },
+    });
     if (!res.ok) {
-      // A refusal before any approval was asked for (for example, no way to approve is set up).
+      // A refusal before any approval was asked for. The browser package throws these itself; this covers an
+      // older copy of it that returned the response.
       const p = await problemOf(res);
       if (p?.type === REFUSED) {
         const code = typeof p.wetsign?.code === 'string' && p.wetsign.code ? p.wetsign.code : 'refused';
@@ -117,6 +120,7 @@ export function useWetsign(): UseWetsign {
   const settingsRef = useRef<WetsignSettings>(settings);
   const mounted = useRef(false);
   const busy = useRef(false);
+  const aborter = useRef<AbortController | null>(null);
   const [state, setState] = useState<State>(IDLE);
 
   useEffect(() => {
@@ -125,16 +129,34 @@ export function useWetsign(): UseWetsign {
 
   useEffect(() => {
     mounted.current = true;
+    const ctrl = new AbortController();
+    aborter.current = ctrl;
+    // Load the browser package now, not on the first request: its watcher must see the person use the page
+    // before they act, and a page token fetched now is not brand new when they do.
+    const s = settingsRef.current;
+    if (s.evidence !== false) {
+      loadWetsign()
+        .then((m) => m.prepareEvidence({ endpoint: s.endpoint, fetch: s.fetch }))
+        .catch(() => undefined);
+    }
     return () => {
       mounted.current = false;
+      ctrl.abort();
     };
   }, []);
 
   const fetch = useCallback<WetsignFetch>(
     (input, init) =>
-      send(input, init, settingsRef.current, busy, (next) => {
-        if (mounted.current) setState(next);
-      }),
+      send(
+        input,
+        init,
+        settingsRef.current,
+        busy,
+        (next) => {
+          if (mounted.current) setState(next);
+        },
+        aborter.current?.signal,
+      ),
     [],
   );
 

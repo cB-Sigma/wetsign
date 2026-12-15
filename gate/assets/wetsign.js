@@ -2250,6 +2250,17 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
   var ASK_TEXT = "Are you an AI assistant? Tell us here.";
   var ASK_THANKS = "Thanks. A person will need to approve this.";
   var HOLD_HINT = "Press and hold";
+  function safeTrapHref(v) {
+    const s2 = (v || "").trim();
+    if (!s2) return null;
+    try {
+      const base = typeof location !== "undefined" && /^https?:$/.test(location.protocol) ? location.href : "https://invalid.invalid/";
+      const u = new URL(s2, base);
+      return u.protocol === "https:" || u.protocol === "http:" ? s2 : null;
+    } catch {
+      return null;
+    }
+  }
   var DEFAULT_HOLD_MS = 1200;
   var TWICE_MS = 3e3;
   var QUICK_MS = 400;
@@ -2278,7 +2289,7 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
     else el.removeAttribute(attr);
   }
   var WetsignGuard = class extends BaseElement {
-    static observedAttributes = ["notice", "trap", "decoy", "hold", "ask", "debug", "endpoint"];
+    static observedAttributes = ["notice", "trap", "trap-prompt", "trap-href", "decoy", "hold", "ask", "debug", "endpoint"];
     #n = ++seq;
     #hidden;
     #visible;
@@ -2291,6 +2302,7 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
     #described = /* @__PURE__ */ new Set();
     #held = null;
     #trapBox;
+    #listening = /* @__PURE__ */ new WeakSet();
     #press = null;
     #holdTimer;
     #frame = 0;
@@ -2368,6 +2380,44 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
     getSignals() {
       return collectEvidence(this);
     }
+    /** Records a trap's signal and fires the bubbling `wetsign-trap` event (detail.trap), before anything else
+     * happens (a trap link then navigates as links do). */
+    #trap(kind, signal) {
+      recordSignal(signal, this);
+      this.dispatchEvent(new CustomEvent("wetsign-trap", { detail: { trap: kind }, bubbles: true, composed: true }));
+    }
+    /** The developer's own trap content: direct children with slot="trap". */
+    #slottedTraps() {
+      return Array.from(this.children).filter((c) => c instanceof HTMLElement && c.getAttribute("slot") === "trap");
+    }
+    /** Hides slotted trap content from people, keeps it in the DOM, and listens for its activation. */
+    #applySlotted() {
+      const on = !isOff(this.getAttribute("trap"));
+      for (const el of this.#slottedTraps()) {
+        if (!on) continue;
+        if (!el.hasAttribute("data-wetsign-own")) el.setAttribute("data-wetsign-own", "trap");
+        if (el.getAttribute("aria-hidden") !== "true") el.setAttribute("aria-hidden", "true");
+        hideVisually(el);
+        for (const f of [el, ...Array.from(el.querySelectorAll("a[href], button, input, select, textarea, [tabindex]"))]) {
+          if (f !== el || el.matches("a[href], button, input, select, textarea, [tabindex]")) {
+            if (f.getAttribute("tabindex") !== "-1") f.setAttribute("tabindex", "-1");
+          }
+          if (f.tagName === "A" && f.hasAttribute("href")) {
+            const safe = safeTrapHref(f.getAttribute("href"));
+            if (!safe) f.removeAttribute("href");
+            if (f.getAttribute("rel") !== "noopener noreferrer nofollow") f.setAttribute("rel", "noopener noreferrer nofollow");
+          }
+        }
+        if (!this.#listening.has(el)) {
+          this.#listening.add(el);
+          const hit = () => {
+            if (!isOff(this.getAttribute("trap"))) this.#trap("instruction", "trap_instruction");
+          };
+          el.addEventListener("click", hit);
+          el.addEventListener("auxclick", hit);
+        }
+      }
+    }
     #isOwnNode(n) {
       return (n instanceof Element ? n : n.parentElement)?.closest("[data-wetsign-own]") != null;
     }
@@ -2388,16 +2438,35 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
         const box = h("input", { type: "checkbox", tabindex: "-1", name: "wetsign-assistant-check" });
         this.#trapBox = box;
         box.addEventListener("change", () => {
-          if (box.checked) recordSignal("trap_instruction", this);
+          if (box.checked) this.#trap("instruction", "trap_instruction");
         });
-        hidden.append(h("span", {}, TRAP_TEXT), h("label", {}, box, " " + TRAP_LABEL));
+        const prompt = (this.getAttribute("trap-prompt") || "").trim();
+        const href = safeTrapHref(this.getAttribute("trap-href"));
+        const slotted = this.#slottedTraps().length > 0;
+        if (!prompt && !href && !slotted) {
+          hidden.append(h("span", {}, TRAP_TEXT), h("label", {}, box, " " + TRAP_LABEL));
+        } else {
+          const custom = h("span", { "aria-hidden": "true", "data-wetsign-trap": "" });
+          const text = prompt || (slotted ? "" : TRAP_TEXT);
+          if (href) {
+            const a = h("a", { href, rel: "noopener noreferrer nofollow", target: "_blank", tabindex: "-1" }, text || href);
+            const hit = () => this.#trap("instruction", "trap_instruction");
+            a.addEventListener("click", hit);
+            a.addEventListener("auxclick", hit);
+            custom.append(a);
+          } else if (text) {
+            custom.append(h("span", {}, text));
+          }
+          custom.append(h("label", {}, box, " " + TRAP_LABEL));
+          hidden.append(custom);
+        }
       }
       if (!isOff(this.getAttribute("decoy"))) {
         const decoy = h("button", { type: "button", tabindex: "-1", "aria-hidden": "true", "data-wetsign-decoy": "" }, DECOY_LABEL);
         decoy.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          recordSignal("decoy_pressed", this);
+          this.#trap("decoy", "decoy_pressed");
         });
         hidden.append(decoy);
       }
@@ -2448,7 +2517,7 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
         ask.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          recordSignal("self_identified", this);
+          this.#trap("ask", "self_identified");
           ask.replaceWith(h("span", { role: "status" }, ASK_THANKS));
         });
         visible.append(ask);
@@ -2478,6 +2547,7 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
     }
     /** Points the controls' accessible description at the stop notice (and the hold hint), and styles the held one. */
     #applyControls() {
+      this.#applySlotted();
       const notice = !isOff(this.getAttribute("notice"));
       const controls = this.#controls();
       const held = this.holdMs ? controls[0] || null : null;

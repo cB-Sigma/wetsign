@@ -5,7 +5,8 @@ import { WetsignError, WetsignProvider, isWetsignError, useWetsign, useWetsignAc
 import { ForeignError, challenge, deferred, json, refused, type FetchArgs } from './helpers.js';
 
 const wetsignFetch = vi.hoisted(() => vi.fn<(...a: FetchArgs) => Promise<Response>>());
-vi.mock('@cb-sigma/wetsign', () => ({ wetsignFetch }));
+const prepareEvidence = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('@cb-sigma/wetsign', () => ({ wetsignFetch, prepareEvidence }));
 
 afterEach(() => {
   wetsignFetch.mockReset();
@@ -14,10 +15,11 @@ afterEach(() => {
 
 const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
 
-/** Makes the mocked wetsignFetch behave like the real one: ask for approval through options.fetch, then settle. */
+/** Makes the mocked wetsignFetch behave like the real one: send, open the approval (onApprovalStart), then settle. */
 function approvalThen(settle: Promise<Response>) {
   wetsignFetch.mockImplementation(async (input, init, options) => {
-    await options!.fetch!(input, init);
+    await (options?.fetch ?? globalThis.fetch)(input, init);
+    options!.onApprovalStart!({} as Parameters<NonNullable<NonNullable<typeof options>['onApprovalStart']>>[0]);
     return settle;
   });
 }
@@ -38,7 +40,11 @@ describe('useWetsign', () => {
     expect(res.status).toBe(200);
     expect(result.current.pending).toBe(false);
     expect(result.current.error).toBeNull();
-    expect(wetsignFetch).toHaveBeenCalledWith('/api/filings', { method: 'POST', body: '{}' }, expect.objectContaining({ fetch: expect.any(Function) }));
+    expect(wetsignFetch).toHaveBeenCalledWith(
+      '/api/filings',
+      { method: 'POST', body: '{}' },
+      expect.objectContaining({ signal: expect.any(AbortSignal), onApprovalStart: expect.any(Function), evidence: undefined }),
+    );
   });
 
   it('says it is waiting for the person once the server asks for approval', async () => {
@@ -200,6 +206,41 @@ describe('useWetsign', () => {
     expect(options.enrollUrl).toBe('/settings/approvals');
     expect(f).toHaveBeenCalledTimes(1);
     expect(onApproved).toHaveBeenCalledWith(expect.any(Response), { url: '/api/filings', method: 'POST' });
+  });
+
+  it('fetches a page token on mount, and sends evidence unless the provider switches it off', async () => {
+    wetsignFetch.mockResolvedValue(json(200, {}));
+    const on = renderHook(() => useWetsign());
+    await waitFor(() => expect(prepareEvidence).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await on.result.current.fetch('/api/projects/delete', { method: 'POST' });
+    });
+    expect(wetsignFetch.mock.calls[0][2]!.evidence).toBeUndefined();
+    prepareEvidence.mockClear();
+    const off = renderHook(() => useWetsign(), { wrapper: ({ children }) => <WetsignProvider evidence={false}>{children}</WetsignProvider> });
+    await act(async () => {
+      await off.result.current.fetch('/api/projects/delete', { method: 'POST' });
+    });
+    expect(wetsignFetch.mock.calls[1][2]!.evidence).toBe(false);
+    expect(prepareEvidence).not.toHaveBeenCalled();
+  });
+
+  it('cancels an open approval when the component unmounts', async () => {
+    const d = deferred<Response>();
+    let signal: AbortSignal | undefined;
+    wetsignFetch.mockImplementation(async (_i, _n, options) => {
+      signal = options!.signal;
+      return d.promise;
+    });
+    const { result, unmount } = renderHook(() => useWetsign());
+    act(() => {
+      void result.current.fetch('/api/projects/delete', { method: 'POST' }).catch(() => undefined);
+    });
+    await waitFor(() => expect(signal).toBeDefined());
+    expect(signal!.aborted).toBe(false);
+    unmount();
+    expect(signal!.aborted).toBe(true);
+    d.resolve(json(200, {}));
   });
 
   it('uses the defaults without a provider', async () => {

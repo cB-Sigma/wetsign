@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wetsign evidence fixture</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 40px; max-width: 40rem; }
+  label, input, button { font: inherit; display: block; margin: 8px 0; }
+  button { padding: 8px 16px; }
+</style>
+<script src="/.wetsign/wetsign.js"></script>
+</head>
+<body>
+<h1>Project settings</h1>
+
+<wetsign-guard id="guard" debug>
+  <label>Type the project name to confirm <input id="name"></label>
+  <label>Your password <input id="pw" type="password"></label>
+  <button id="del" type="button">Delete project permanently</button>
+</wetsign-guard>
+
+<wetsign-guard id="hold-guard" hold>
+  <button id="hold" type="button">Delete project permanently (press and hold)</button>
+</wetsign-guard>
+
+<p id="out" role="status"></p>
+
+<script>
+  // The protected request: wetsign.fetch attaches the Wetsign-Evidence header.
+  document.getElementById('del').addEventListener('click', async () => {
+    const res = await window.wetsign.fetch('/api/projects/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"project":"demo"}',
+    });
+    document.getElementById('out').textContent = 'answered ' + res.status;
+  });
+  window.heldCount = 0;
+  document.getElementById('hold').addEventListener('click', () => { window.heldCount++; });
+</script>
+</body>
+</html>

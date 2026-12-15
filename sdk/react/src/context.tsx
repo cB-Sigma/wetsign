@@ -20,6 +20,11 @@ export interface WetsignSettings {
   onRefused?: (error: WetsignError) => void;
   /** The fetch to use instead of the global one. */
   fetch?: typeof fetch;
+  /**
+   * Send what the page observed about who is driving it with each protected request (the Wetsign-Evidence
+   * header, same origin only). On by default; false switches it off.
+   */
+  evidence?: boolean;
 }
 
 export interface WetsignProviderProps extends WetsignSettings {
@@ -34,10 +39,10 @@ const SettingsContext = createContext<WetsignSettings>(NONE);
  * Settings shared by every wetsign hook and component below it. Optional: without it, everything uses the
  * defaults.
  */
-export function WetsignProvider({ endpoint, enrollUrl, onApproved, onRefused, fetch, children }: WetsignProviderProps) {
+export function WetsignProvider({ endpoint, enrollUrl, onApproved, onRefused, fetch, evidence, children }: WetsignProviderProps) {
   const value = useMemo<WetsignSettings>(
-    () => ({ endpoint, enrollUrl, onApproved, onRefused, fetch }),
-    [endpoint, enrollUrl, onApproved, onRefused, fetch],
+    () => ({ endpoint, enrollUrl, onApproved, onRefused, fetch, evidence }),
+    [endpoint, enrollUrl, onApproved, onRefused, fetch, evidence],
   );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

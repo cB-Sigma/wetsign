@@ -6,6 +6,7 @@ export { useWetsign, type UseWetsign, type WetsignFetch } from './useWetsign.js'
 export { useWetsignAction, type UseWetsignAction } from './useWetsignAction.js';
 export { WetsignButton, GENERIC_LABEL, type WetsignButtonProps } from './WetsignButton.js';
 export { WetsignEnroll, type WetsignEnrollProps, type EnrollDetail } from './WetsignEnroll.js';
+export { WetsignGuard, type WetsignGuardProps, type TrapKind } from './WetsignGuard.js';
 export { WetsignError, isWetsignError } from './errors.js';
 export { preloadWetsign } from './load.js';
 export type {
@@ -13,6 +14,7 @@ export type {
   ApproverView,
   Challenge,
   CredentialView,
+  Evidence,
   Problem,
   Summary,
   SummaryField,

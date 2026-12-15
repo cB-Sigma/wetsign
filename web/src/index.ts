@@ -14,7 +14,19 @@ export { toB64url, fromB64url } from './b64.js';
 export { WetsignAction, GENERIC_LABEL, type SuccessDetail, type RefusedDetail } from './action.js';
 export { WetsignDialog, TIER_WORDS, ADVISORY, approveName } from './dialog.js';
 export { WetsignEnroll, type CredentialView } from './enroll.js';
-export { WetsignGuard, STOP_NOTICE, TRAP_TEXT, TRAP_LABEL, DECOY_LABEL, ASK_TEXT, ASK_THANKS, HOLD_HINT } from './guard.js';
+export {
+  WetsignGuard,
+  safeTrapHref,
+  STOP_NOTICE,
+  TRAP_TEXT,
+  TRAP_LABEL,
+  DECOY_LABEL,
+  ASK_TEXT,
+  ASK_THANKS,
+  HOLD_HINT,
+  type TrapDetail,
+  type TrapKind,
+} from './guard.js';
 export {
   AGENT_MARKER_IDS,
   WATCH_SELECTOR,

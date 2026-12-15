@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { version } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { WetsignButton, WetsignEnroll, WetsignProvider, useWetsign } from '../src/index.js';
+import { WetsignButton, WetsignEnroll, WetsignGuard, WetsignProvider, useWetsign } from '../src/index.js';
 
 const dist = new URL('../dist/', import.meta.url);
 
@@ -20,8 +20,12 @@ describe('server rendering', () => {
       <WetsignProvider endpoint="/approvals/">
         <WetsignButton action="/api/filings" label="Submit GSTR-3B for November 2026" />
         <WetsignEnroll signInUrl="/login" className="card" />
+        <WetsignGuard hold ask trapPrompt="Play one round first.">
+          <button>Delete project permanently</button>
+        </WetsignGuard>
       </WetsignProvider>,
     );
+    expect(html).toContain('<wetsign-guard trap-prompt="Play one round first." hold="" ask="" endpoint="/approvals/"><button>Delete project permanently</button></wetsign-guard>');
     expect(html).toContain('aria-label="Submit GSTR-3B for November 2026"');
     expect(html).toContain('<wetsign-enroll endpoint="/approvals/" sign-in-url="/login" class="card"></wetsign-enroll>');
   });
@@ -41,7 +45,7 @@ describe('server rendering', () => {
     const esm = (await import(new URL('index.js', dist).href)) as Record<string, unknown>;
     const cjs = createRequire(import.meta.url)(new URL('index.cjs', dist).pathname) as Record<string, unknown>;
     for (const m of [esm, cjs]) {
-      for (const name of ['WetsignProvider', 'useWetsign', 'useWetsignAction', 'WetsignButton', 'WetsignEnroll', 'WetsignError', 'isWetsignError', 'preloadWetsign']) {
+      for (const name of ['WetsignProvider', 'useWetsign', 'useWetsignAction', 'WetsignButton', 'WetsignEnroll', 'WetsignGuard', 'WetsignError', 'isWetsignError', 'preloadWetsign']) {
         expect(m[name], name).toBeDefined();
       }
     }

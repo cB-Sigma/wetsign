@@ -8,7 +8,7 @@ const wetsignFetch = vi.hoisted(() => vi.fn<(...a: FetchArgs) => Promise<Respons
 // The mocked browser package registers a stand-in <wetsign-enroll> as it loads, as the real one does.
 vi.mock('@cb-sigma/wetsign', () => {
   if (!customElements.get('wetsign-enroll')) customElements.define('wetsign-enroll', class extends HTMLElement {});
-  return { wetsignFetch };
+  return { wetsignFetch, prepareEvidence: async () => true };
 });
 
 beforeAll(() => {

@@ -17,5 +17,8 @@ export type SummaryField = import('@cb-sigma/wetsign', { with: { 'resolution-mod
 /** The options the browser package's wetsignFetch takes. */
 export type WetsignOptions = import('@cb-sigma/wetsign', { with: { 'resolution-mode': 'import' } }).WetsignOptions;
 
+/** What the page observed about who is driving it, as sent with a protected request. */
+export type Evidence = import('@cb-sigma/wetsign', { with: { 'resolution-mode': 'import' } }).Evidence;
+
 /** The browser package's exports, for loadWetsign. */
 export type BrowserModule = typeof import('@cb-sigma/wetsign', { with: { 'resolution-mode': 'import' } });

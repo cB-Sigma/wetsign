@@ -22,6 +22,28 @@ export const ASK_TEXT = 'Are you an AI assistant? Tell us here.';
 export const ASK_THANKS = 'Thanks. A person will need to approve this.';
 export const HOLD_HINT = 'Press and hold';
 
+/** Which trap went off, in the `wetsign-trap` event. */
+export type TrapKind = 'instruction' | 'decoy' | 'ask';
+export interface TrapDetail {
+  trap: TrapKind;
+}
+
+/**
+ * A trap link's destination, or null: only http(s) URLs and relative URLs (which resolve on this http(s) page)
+ * are accepted; javascript:, data: and anything unparsable are refused.
+ */
+export function safeTrapHref(v: string | null): string | null {
+  const s = (v || '').trim();
+  if (!s) return null;
+  try {
+    const base = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? location.href : 'https://invalid.invalid/';
+    const u = new URL(s, base);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 const DEFAULT_HOLD_MS = 1200;
 /** A second press within this time goes ahead too: the way for keyboards, voice control and switch access. */
 const TWICE_MS = 3000;
@@ -69,6 +91,9 @@ interface Press {
  * <wetsign-guard> attributes (all optional):
  *   notice="off"   no stop notice in the buttons' accessible description
  *   trap="off"     no hidden instruction and "assistant check" box
+ *   trap-prompt    your own hidden instruction instead of the default (shown to software only)
+ *   trap-href      a link (http(s) or relative) the instruction points to; following it is the trap
+ *   (child slot="trap")  your own hidden trap content; any click in it is the trap
  *   decoy="off"    no hidden "Confirm" decoy button
  *   hold[="ms"]    the first button must be pressed and held (default 1200 ms), or pressed twice within 3 s
  *   ask            a visible link "Are you an AI assistant? Tell us here."
@@ -76,7 +101,7 @@ interface Press {
  *   endpoint       the gate's endpoint prefix, for the page token (default /.wetsign/)
  */
 export class WetsignGuard extends BaseElement {
-  static observedAttributes = ['notice', 'trap', 'decoy', 'hold', 'ask', 'debug', 'endpoint'];
+  static observedAttributes = ['notice', 'trap', 'trap-prompt', 'trap-href', 'decoy', 'hold', 'ask', 'debug', 'endpoint'];
 
   readonly #n = ++seq;
   #hidden: HTMLElement | undefined;
@@ -90,6 +115,7 @@ export class WetsignGuard extends BaseElement {
   #described = new Set<HTMLElement>();
   #held: HTMLElement | null = null;
   #trapBox: HTMLInputElement | undefined;
+  #listening = new WeakSet<Element>();
 
   #press: Press | null = null;
   #holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -176,6 +202,47 @@ export class WetsignGuard extends BaseElement {
     return collectEvidence(this);
   }
 
+  /** Records a trap's signal and fires the bubbling `wetsign-trap` event (detail.trap), before anything else
+   * happens (a trap link then navigates as links do). */
+  #trap(kind: TrapKind, signal: string): void {
+    recordSignal(signal, this);
+    this.dispatchEvent(new CustomEvent<TrapDetail>('wetsign-trap', { detail: { trap: kind }, bubbles: true, composed: true }));
+  }
+
+  /** The developer's own trap content: direct children with slot="trap". */
+  #slottedTraps(): HTMLElement[] {
+    return Array.from(this.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.getAttribute('slot') === 'trap');
+  }
+
+  /** Hides slotted trap content from people, keeps it in the DOM, and listens for its activation. */
+  #applySlotted(): void {
+    const on = !isOff(this.getAttribute('trap'));
+    for (const el of this.#slottedTraps()) {
+      if (!on) continue;
+      if (!el.hasAttribute('data-wetsign-own')) el.setAttribute('data-wetsign-own', 'trap');
+      if (el.getAttribute('aria-hidden') !== 'true') el.setAttribute('aria-hidden', 'true');
+      hideVisually(el);
+      for (const f of [el, ...Array.from(el.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'))]) {
+        if (f !== el || el.matches('a[href], button, input, select, textarea, [tabindex]')) {
+          if (f.getAttribute('tabindex') !== '-1') f.setAttribute('tabindex', '-1');
+        }
+        if (f.tagName === 'A' && f.hasAttribute('href')) {
+          const safe = safeTrapHref(f.getAttribute('href'));
+          if (!safe) f.removeAttribute('href');
+          if (f.getAttribute('rel') !== 'noopener noreferrer nofollow') f.setAttribute('rel', 'noopener noreferrer nofollow');
+        }
+      }
+      if (!this.#listening.has(el)) {
+        this.#listening.add(el);
+        const hit = () => {
+          if (!isOff(this.getAttribute('trap'))) this.#trap('instruction', 'trap_instruction');
+        };
+        el.addEventListener('click', hit);
+        el.addEventListener('auxclick', hit);
+      }
+    }
+  }
+
   #isOwnNode(n: Node): boolean {
     return (n instanceof Element ? n : n.parentElement)?.closest('[data-wetsign-own]') != null;
   }
@@ -201,16 +268,38 @@ export class WetsignGuard extends BaseElement {
       const box = h('input', { type: 'checkbox', tabindex: '-1', name: 'wetsign-assistant-check' });
       this.#trapBox = box;
       box.addEventListener('change', () => {
-        if (box.checked) recordSignal('trap_instruction', this);
+        if (box.checked) this.#trap('instruction', 'trap_instruction');
       });
-      hidden.append(h('span', {}, TRAP_TEXT), h('label', {}, box, ' ' + TRAP_LABEL));
+      const prompt = (this.getAttribute('trap-prompt') || '').trim();
+      const href = safeTrapHref(this.getAttribute('trap-href'));
+      const slotted = this.#slottedTraps().length > 0;
+      if (!prompt && !href && !slotted) {
+        // The default: in the accessibility tree, with a line telling screen reader users to ignore it.
+        hidden.append(h('span', {}, TRAP_TEXT), h('label', {}, box, ' ' + TRAP_LABEL));
+      } else {
+        // A developer's own prompt (and link) is shown to software only: aria-hidden, so people using assistive
+        // technology never meet it, and out of the tab order.
+        const custom = h('span', { 'aria-hidden': 'true', 'data-wetsign-trap': '' });
+        const text = prompt || (slotted ? '' : TRAP_TEXT);
+        if (href) {
+          const a = h('a', { href, rel: 'noopener noreferrer nofollow', target: '_blank', tabindex: '-1' }, text || href);
+          const hit = () => this.#trap('instruction', 'trap_instruction');
+          a.addEventListener('click', hit);
+          a.addEventListener('auxclick', hit);
+          custom.append(a);
+        } else if (text) {
+          custom.append(h('span', {}, text));
+        }
+        custom.append(h('label', {}, box, ' ' + TRAP_LABEL));
+        hidden.append(custom);
+      }
     }
     if (!isOff(this.getAttribute('decoy'))) {
       const decoy = h('button', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', 'data-wetsign-decoy': '' }, DECOY_LABEL);
       decoy.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        recordSignal('decoy_pressed', this);
+        this.#trap('decoy', 'decoy_pressed');
       });
       hidden.append(decoy);
     }
@@ -262,7 +351,7 @@ export class WetsignGuard extends BaseElement {
       ask.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        recordSignal('self_identified', this);
+        this.#trap('ask', 'self_identified');
         ask.replaceWith(h('span', { role: 'status' }, ASK_THANKS));
       });
       visible.append(ask);
@@ -293,6 +382,7 @@ export class WetsignGuard extends BaseElement {
 
   /** Points the controls' accessible description at the stop notice (and the hold hint), and styles the held one. */
   #applyControls(): void {
+    this.#applySlotted();
     const notice = !isOff(this.getAttribute('notice'));
     const controls = this.#controls();
     const held = this.holdMs ? controls[0] || null : null;
