@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/cB-Sigma/wetsign/audit"
+	"github.com/cB-Sigma/wetsign/httpsig"
 	"github.com/cB-Sigma/wetsign/receipt"
 )
 
@@ -74,6 +75,9 @@ type Config struct {
 	MaxPerMinute int
 	// MaxAttempts bounds failed approval attempts per challenge. Default 5.
 	MaxAttempts int
+	// HopKey is the gate's key for RFC 9421 signatures on its server-to-server hops. When set, its public half is
+	// served at the keys endpoint with use "hop".
+	HopKey *httpsig.Key
 	// Mode is written into receipts. Defaults to middleware.
 	Mode string
 	// Now is the clock. For tests.

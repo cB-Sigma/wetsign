@@ -307,7 +307,11 @@ func (g *Gate) Keys(ctx context.Context) ([]receipt.JWK, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []receipt.JWK{k}, nil
+	keys := []receipt.JWK{k}
+	if h := g.cfg.HopKey; h != nil {
+		keys = append(keys, receipt.JWK{Kty: "OKP", Crv: "Ed25519", X: b64.EncodeToString(h.Public()), Kid: h.ID, Alg: "EdDSA", Use: "hop"})
+	}
+	return keys, nil
 }
 
 func (g *Gate) serveScript(w http.ResponseWriter, _ *http.Request) {
