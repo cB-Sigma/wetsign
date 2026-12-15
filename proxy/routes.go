@@ -22,6 +22,9 @@ type Route struct {
 	Summary summary.Template
 	// BindHeaders names request headers that are part of the action (see gate.Route).
 	BindHeaders []string
+	// When and Threshold: see gate.Route. Empty means always ask.
+	When      string
+	Threshold int
 }
 
 // methods are the request methods a route may name. A misspelt method would otherwise leave its route ungated.
@@ -66,7 +69,10 @@ func NewTable(routes []Route) (*Table, error) {
 		if _, dup := t.byPat[pat]; dup {
 			return nil, fmt.Errorf("proxy: route %q is listed twice", pat)
 		}
-		t.byPat[pat] = gate.Route{Require: r.Require, Summarize: c.Summarize, BindHeaders: r.BindHeaders}
+		t.byPat[pat] = gate.Route{Require: r.Require, Summarize: c.Summarize, BindHeaders: r.BindHeaders, When: r.When, Threshold: r.Threshold}
+		if (r.When != "" && r.When != gate.WhenAlways && r.When != gate.WhenSuspected) || r.Threshold < 0 || r.Threshold > 100 {
+			return nil, fmt.Errorf("proxy: route %q: when must be \"always\" or \"suspected\", and threshold from 1 to 100", r.Pattern)
+		}
 		if err := safeHandle(t.mux, pat); err != nil {
 			return nil, fmt.Errorf("proxy: route %q: %w", r.Pattern, err)
 		}
@@ -174,4 +180,4 @@ func Unclean(r *http.Request) bool {
 }
 
 // reserved are headers only the gate may set on what reaches the application.
-var reserved = []string{gate.HeaderReceipt, gate.HeaderApproval, "Signature", "Signature-Input", "Content-Digest"}
+var reserved = []string{gate.HeaderReceipt, gate.HeaderApproval, gate.HeaderEvidence, "Signature", "Signature-Input", "Content-Digest"}

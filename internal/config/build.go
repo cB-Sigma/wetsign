@@ -218,7 +218,7 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 	// Approvers.
 	if b := f.Approvers.Builtin; b != nil {
 		bc := builtin.Config{RPID: b.RPID, RPName: b.RPName, Origins: f.Origins, PhoneOrigin: b.PhoneOrigin,
-			CoolDown: dur(b.CoolDown), FreshSignIn: dur(b.FreshSignIn), RefusePhoneInSignedInBrowser: b.RefusePhoneInSignedInBrowser,
+			CoolDown: dur(b.CoolDown), NoCoolDown: b.NoCoolDown, FreshSignIn: dur(b.FreshSignIn), RefusePhoneInSignedInBrowser: b.RefusePhoneInSignedInBrowser,
 			DisablePasskey: b.Passkey != nil && !*b.Passkey, DisablePhone: b.Phone != nil && !*b.Phone}
 		if bc.RPName == "" {
 			bc.RPName = f.Site
@@ -250,6 +250,9 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 			bc.Credentials = cs
 		default:
 			log.Warn("the built-in approver keeps credentials in memory: they are lost on restart and people must enrol again")
+		}
+		if b.NoCoolDown {
+			log.Warn("no_cool_down is set: a newly added credential can approve at once. Do not use this in production")
 		}
 		bi, err := builtin.New(bc)
 		if err != nil {
@@ -283,7 +286,7 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 
 	routes := make([]proxy.Route, 0, len(f.Routes))
 	for _, r := range f.Routes {
-		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Template, BindHeaders: r.BindHeaders,
+		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Template, BindHeaders: r.BindHeaders, When: r.When, Threshold: r.Threshold,
 			Require: gate.Requirement{Tier: gate.Tier(r.Tier), VerifiedSeparation: r.VerifiedSeparation}})
 	}
 	if f.Mode == "engine" {

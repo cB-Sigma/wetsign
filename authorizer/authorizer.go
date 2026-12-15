@@ -150,6 +150,8 @@ func (a *Authorizer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Allowed. The proxy copies this header onto the request it forwards, so the application can check the
 	// receipt, including the body digest, against what it received.
-	w.Header().Set(gate.HeaderReceipt, rel.Receipt)
+	if rel.Receipt != "" {
+		w.Header().Set(gate.HeaderReceipt, rel.Receipt)
+	}
 	w.WriteHeader(http.StatusOK)
 }

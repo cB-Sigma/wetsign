@@ -101,6 +101,12 @@ type Route struct {
 	// BindHeaders names request headers that are part of the action: stored, compared on the retry and forwarded
 	// from the stored copy. List every header the application reads to decide what it acts on.
 	BindHeaders []string `yaml:"bind_headers"`
+	// When is "always" (the default: every request needs an approval) or "suspected" (only requests that look
+	// automated are asked). "suspected" rests on what the page reports and can be fooled by a determined
+	// attacker: use "always" where a miss is not acceptable.
+	When string `yaml:"when"`
+	// Threshold is the score, from 1 to 100, at or above which a "suspected" route asks. Default 50.
+	Threshold int `yaml:"threshold"`
 }
 
 type Approvers struct {
@@ -115,9 +121,12 @@ type Builtin struct {
 	RPName      string `yaml:"rp_name"`
 	PhoneOrigin string `yaml:"phone_origin"`
 	// Passkey and Phone default to on; set false to switch a mode off.
-	Passkey      *bool    `yaml:"passkey"`
-	Phone        *bool    `yaml:"phone"`
-	CoolDown     Duration `yaml:"cool_down"`
+	Passkey  *bool    `yaml:"passkey"`
+	Phone    *bool    `yaml:"phone"`
+	CoolDown Duration `yaml:"cool_down"`
+	// NoCoolDown lets a newly added credential approve at once. For demos and local trials only: with it, a
+	// session that can add a credential can approve with it straight away.
+	NoCoolDown   bool     `yaml:"no_cool_down"`
 	FreshSignIn  Duration `yaml:"fresh_sign_in"`
 	HardwareKeys *struct {
 		RootsFile               string   `yaml:"roots_file"`
@@ -265,6 +274,8 @@ func Parse(raw []byte) (*File, error) {
 	}
 	for i, r := range f.Routes {
 		need(r.Tier >= 1 && r.Tier <= 3, fmt.Sprintf("routes[%d] (%s): tier must be 1, 2 or 3", i, r.Match))
+		need(r.When == "" || r.When == "always" || r.When == "suspected", fmt.Sprintf("routes[%d] (%s): when must be always or suspected", i, r.Match))
+		need(r.Threshold >= 0 && r.Threshold <= 100, fmt.Sprintf("routes[%d] (%s): threshold must be from 1 to 100", i, r.Match))
 	}
 	if b := f.Approvers.Builtin; b != nil {
 		need(b.RPID != "", "approvers.builtin.rp_id is required")

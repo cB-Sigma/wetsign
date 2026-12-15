@@ -80,6 +80,12 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e.mux.ServeHTTP(w, r)
 }
 
+func badRequest(w http.ResponseWriter, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
@@ -106,6 +112,9 @@ type CheckRequest struct {
 		Risk               string       `json:"risk"`
 		Fields             []gate.Field `json:"fields"`
 		BindHeaders        []string     `json:"bind_headers"`
+		// When is "always" (the default) or "suspected": ask only when the request looks automated.
+		When      string `json:"when"`
+		Threshold int    `json:"threshold"`
 	} `json:"route"`
 }
 
@@ -128,6 +137,10 @@ type Released struct {
 	Body            string       `json:"body"` // base64
 	Receipt         string       `json:"receipt"`
 	ReceiptID       string       `json:"receipt_id"`
+	// Passed is true when nobody was asked because the request looked ordinary; there is then no receipt.
+	Passed  bool     `json:"passed"`
+	Score   int      `json:"score"`
+	Reasons []string `json:"reasons,omitempty"`
 }
 
 // Denied is a response to send to the browser as it is: the challenge on a first attempt, a refusal otherwise.
@@ -142,17 +155,17 @@ func (e *Engine) check(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil {
-		http.Error(w, `{"error":"malformed check request"}`, http.StatusBadRequest)
+		badRequest(w, "malformed check request")
 		return
 	}
 	body, err := base64.StdEncoding.DecodeString(in.Request.Body)
 	if err != nil {
-		http.Error(w, `{"error":"the body is not base64"}`, http.StatusBadRequest)
+		badRequest(w, "the body is not base64")
 		return
 	}
 	u, err := url.ParseRequestURI(in.Request.Path)
 	if err != nil || u.Host != "" || in.Request.Host == "" || in.Request.Method == "" {
-		http.Error(w, `{"error":"the request cannot be rebuilt"}`, http.StatusBadRequest)
+		badRequest(w, "the request cannot be rebuilt")
 		return
 	}
 	u.RawQuery = in.Request.Query
@@ -177,6 +190,8 @@ func (e *Engine) check(w http.ResponseWriter, r *http.Request) {
 		Require:     gate.Requirement{Tier: gate.Tier(in.Route.Tier), VerifiedSeparation: in.Route.VerifiedSeparation},
 		Summarize:   func(*http.Request, []byte) (gate.Summary, error) { return sum, nil },
 		BindHeaders: in.Route.BindHeaders,
+		When:        in.Route.When,
+		Threshold:   in.Route.Threshold,
 	}
 	rel, den := e.g.Check(orig, route, body)
 	if den != nil {
@@ -186,5 +201,6 @@ func (e *Engine) check(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, CheckResponse{Decision: "release", Release: &Released{
 		Method: rel.Method, Host: rel.Host, Path: rel.Path, Query: rel.Query, ContentType: rel.ContentType, ContentEncoding: rel.ContentEncoding,
 		Headers: rel.Headers, Body: base64.StdEncoding.EncodeToString(rel.Body), Receipt: rel.Receipt, ReceiptID: rel.Claims.ID,
+		Passed: rel.Passed, Score: rel.Score, Reasons: rel.Reasons,
 	}})
 }

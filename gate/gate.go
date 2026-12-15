@@ -75,6 +75,9 @@ type Config struct {
 	MaxPerMinute int
 	// MaxAttempts bounds failed approval attempts per challenge. Default 5.
 	MaxAttempts int
+	// Scorer turns a request's evidence into a score for routes that ask only when a request looks automated.
+	// Defaults to DefaultScorer.
+	Scorer Scorer
 	// HopKey is the gate's key for RFC 9421 signatures on its server-to-server hops. When set, its public half is
 	// served at the keys endpoint with use "hop".
 	HopKey *httpsig.Key
@@ -333,6 +336,10 @@ type Route struct {
 	// Summarize builds the summary from the request and its raw body. It runs on the server for every attempt; a
 	// retry whose summary differs from the stored one is refused.
 	Summarize func(r *http.Request, body []byte) (Summary, error)
+	// When says when a person is asked: WhenAlways (the default) or WhenSuspected.
+	When string
+	// Threshold is the score, from 1 to 100, at or above which a WhenSuspected route asks. Default 50.
+	Threshold int
 	// BindHeaders names request headers that are part of the action: they are stored, hashed, compared on the
 	// retry and set from the stored copy on release. Name every header the handler reads to decide what it acts on.
 	BindHeaders []string
@@ -355,6 +362,10 @@ func validHeaderName(n string) bool {
 
 func (rt Route) valid() bool {
 	if !rt.Require.Tier.Valid() || rt.Summarize == nil || len(rt.BindHeaders) > 16 {
+		return false
+	}
+	// A misspelt setting must not turn "always" into something weaker.
+	if (rt.When != "" && rt.When != WhenAlways && rt.When != WhenSuspected) || rt.Threshold < 0 || rt.Threshold > 100 {
 		return false
 	}
 	seen := map[string]bool{}
