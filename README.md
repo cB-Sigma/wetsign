@@ -15,10 +15,10 @@ idea to everything else.
 
 ```mermaid
 flowchart LR
-    A["Someone clicks<br/><b>Submit tax filing</b>"] --> B["wetsign stops it<br/>and keeps a copy"]
-    B --> C["A person approves<br/>that exact filing<br/>on their key or phone"]
-    C --> D["Only the copy<br/>wetsign kept runs,<br/>once"]
-    B -. "no approval,<br/>or anything changed" .-> E["Refused"]
+    A["Someone clicks<br/><b>Submit tax filing</b>"] --> B["wetsign puts it on hold.<br/>Nothing has happened yet."]
+    B --> C["It asks the person:<br/><i>Submit GSTR-3B for<br/>November 2026?</i>"]
+    C -- "they approve on<br/>their key or phone" --> D["The filing goes through,<br/>exactly as approved"]
+    C -. "they don't, or the<br/>request was changed" .-> E["Nothing happens"]
 ```
 
 ## Why you might need it
@@ -34,14 +34,16 @@ touch on a security key, or an approval on the person's phone, for **this one ac
 
 ## What it does
 
-1. **It stops the action.** The first time a protected request arrives, wetsign refuses it and keeps its own copy.
-2. **It shows what is being approved.** In plain words, taken from the request itself: "Submit GSTR-3B for
-   November 2026".
-3. **A person approves it** with a passkey, a security key, or their phone.
-4. **It runs the copy it kept, once.** Not whatever the browser sends afterwards.
+1. **It puts the action on hold.** When a protected request arrives, nothing happens yet.
+2. **It asks the person.** In plain words, taken from the request itself: "Submit GSTR-3B for November 2026?"
+3. **The person approves** with a passkey, a security key, or their phone.
+4. **Exactly what they approved goes through, once.**
 
-If anything changes between the approval and the action (the form, the period, the figures), the approval is
-void and nothing runs. An approval cannot be reused.
+wetsign remembers the request it showed the person, and that is the one it lets through. So nothing can be
+swapped in after the approval.
+
+If the request changes after the approval (the form, the period, the figures), the approval is void and nothing
+happens. An approval cannot be used twice.
 
 ## How sure can you be?
 
