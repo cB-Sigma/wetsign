@@ -157,6 +157,12 @@ export class Engine {
           ready = true;
           settled = true;
           clearTimeout(timer);
+          // While it starts, the engine keeps this process alive (so `await wetsign.ready()` at the top of a
+          // script waits for it). Once it is ready it does not: the app's own server does that.
+          child.unref();
+          unref(child.stdin);
+          unref(child.stdout);
+          unref(child.stderr);
           resolve(ep);
           return;
         }
@@ -182,10 +188,6 @@ export class Engine {
       // The configuration is one line of JSON. Standard input then stays open: the engine stops when it closes,
       // which also happens when this process dies, however it dies.
       child.stdin!.write(JSON.stringify(this.#s.config) + '\n');
-      child.unref();
-      unref(child.stdin);
-      unref(child.stdout);
-      unref(child.stderr);
     });
     this.#starting = p.then(
       (ep) => {
