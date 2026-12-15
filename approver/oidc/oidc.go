@@ -467,8 +467,11 @@ func (a *Approver) Complete(ctx context.Context, s *gate.Session, raw json.RawMe
 
 // check applies the step-up rules to a verified token.
 func (a *Approver) check(s *gate.Session, st *state, idt *gooidc.IDToken, claims map[string]any, now time.Time) (gate.Outcome, error) {
+	// Token times are whole seconds. The lower bounds compare with the second the challenge was created in; the
+	// upper bounds allow the provider's clock to have ticked into the next second before ours.
 	skew := int64(a.cfg.ClockSkew / time.Second)
 	created := s.CreatedAt.Unix()
+	latest := now.Unix() + 1 + skew
 	// nonce: the gate's challenge, echoed.
 	nonce, _ := claims["nonce"].(string)
 	want := b64.EncodeToString(s.Challenge)
@@ -490,14 +493,14 @@ func (a *Approver) check(s *gate.Session, st *state, idt *gooidc.IDToken, claims
 	if authTime < created-skew {
 		return gate.Outcome{}, errors.New("the sign-in happened before this approval was requested")
 	}
-	if authTime > now.Unix()+skew {
+	if authTime > latest {
 		return gate.Outcome{}, errors.New("the sign-in time is in the future")
 	}
 	// iat: a token issued for this approval, not an older one.
 	if idt.IssuedAt.IsZero() {
 		return gate.Outcome{}, errors.New("the ID token has no iat")
 	}
-	if iat := idt.IssuedAt.Unix(); iat < created-skew || iat > now.Unix()+skew {
+	if iat := idt.IssuedAt.Unix(); iat < created-skew || iat > latest {
 		return gate.Outcome{}, errors.New("the ID token was not issued for this approval")
 	}
 	// azp: when present it must be this client; with several audiences it must be present.

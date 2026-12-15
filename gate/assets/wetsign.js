@@ -700,7 +700,7 @@ li button { width: 100%; }
     }
     async #popup(a, client, ctrl) {
       const url = client?.url;
-      let target = null;
+      let target;
       try {
         target = typeof url === "string" ? new URL(url, location.href) : null;
       } catch {
@@ -917,7 +917,8 @@ li button { width: 100%; }
       this.setAttribute("aria-busy", "true");
       if (button) button.disabled = true;
       try {
-        const submitter = ev.submitter instanceof HTMLElement ? ev.submitter : null;
+        const s = ev.submitter;
+        const submitter = (s instanceof HTMLButtonElement || s instanceof HTMLInputElement) && s.form === form ? s : null;
         const method = (submitter?.getAttribute("formmethod") || form.getAttribute("method") || "get").toUpperCase();
         const url = new URL(submitter?.getAttribute("formaction") || form.getAttribute("action") || location.href, location.href);
         const list = entries(form, submitter);
