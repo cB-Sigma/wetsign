@@ -913,3 +913,51 @@ func TestAPassThatCannotBeRecordedIsAsked(t *testing.T) {
 		t.Fatalf("ran unrecorded: %d", w.Code)
 	}
 }
+
+type fakeRisk struct {
+	score int
+	err   error
+	asked int
+}
+
+func (f *fakeRisk) Name() string { return "recaptcha" }
+func (f *fakeRisk) Score(context.Context, *http.Request, string) (int, []string, error) {
+	f.asked++
+	return f.score, []string{"score"}, f.err
+}
+
+func TestAnOutsideScoreSourceCanOnlyMakeTheGateAskMore(t *testing.T) {
+	src := &fakeRisk{}
+	h := newHarness(t, func(c *Config) { c.RiskSources = []RiskSource{src} }, &fakeApprover{id: "pk", max: friction})
+	ran := 0
+	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
+	send := func() int {
+		ev := h.evidence("alice", nil, human)
+		h.clk.add(5 * time.Second)
+		return h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev).Code
+	}
+	if code := send(); code != 200 || ran != 1 || src.asked != 1 {
+		t.Fatalf("both sources content: %d ran=%d asked=%d", code, ran, src.asked)
+	}
+	src.score = 90
+	if code := send(); code != http.StatusUnauthorized || ran != 1 {
+		t.Fatalf("the outside source flagged it and the request still ran: %d", code)
+	}
+	src.score, src.err = 0, errors.New("service down")
+	if code := send(); code != http.StatusUnauthorized || ran != 1 {
+		t.Fatalf("an unreachable score source let the request through: %d", code)
+	}
+	// A good outside score does not excuse bad page evidence.
+	src.err = nil
+	if w := h.do("POST", "/soft", "alice", `1`); w.Code != http.StatusUnauthorized || ran != 1 {
+		t.Fatalf("no page evidence, good outside score: %d", w.Code)
+	}
+	// With the built-in evidence switched off and no source at all, everything is asked.
+	h2 := newHarness(t, func(c *Config) { c.NoBuiltinEvidence = true }, &fakeApprover{id: "pk", max: friction})
+	h2.srv.(*http.ServeMux).Handle("POST /soft", h2.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("ran with no score source") })))
+	if w := h2.do("POST", "/soft", "alice", `1`); w.Code != http.StatusUnauthorized {
+		t.Fatalf("no score source at all: %d", w.Code)
+	}
+}

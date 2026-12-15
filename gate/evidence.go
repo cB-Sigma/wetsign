@@ -106,6 +106,16 @@ func DefaultScorer(e Evidence, tokenAge time.Duration) (int, []string) {
 	return score, reasons
 }
 
+// RiskSource is a score from something the adopter already runs: reCAPTCHA, Turnstile, hCaptcha, a bot
+// manager. It reads what it needs from the request (its own token header), checks it with its service, and
+// answers with a score from 0 (nothing unusual) to 100 (automated). An error counts as 100: a service that
+// cannot be asked is not a reason to let a request through.
+type RiskSource interface {
+	// Name labels the source's reasons in the audit stream.
+	Name() string
+	Score(ctx context.Context, r *http.Request, subject string) (score int, reasons []string, err error)
+}
+
 func evidenceKey(token string) string { return "e:" + tokenKey([]byte(token))[2:] }
 
 // pageToken is what the gate remembers about an issued page token.
@@ -186,7 +196,29 @@ func (g *Gate) judge(ctx context.Context, r *http.Request, subject string) Verdi
 // passes reports whether a WhenSuspected route lets this request through without asking, and records it.
 // A request that cannot be recorded does not pass.
 func (g *Gate) passes(ctx context.Context, r *http.Request, route Route, id Identity) (Verdict, bool) {
-	v := g.judge(ctx, r, id.Subject)
+	// Every configured source is asked, and the worst answer stands: any one of them flagging the request is
+	// enough to ask a person.
+	var v Verdict
+	if !g.cfg.NoBuiltinEvidence {
+		v = g.judge(ctx, r, id.Subject)
+	} else if len(g.cfg.RiskSources) == 0 {
+		v = Verdict{Score: 100, Reasons: []string{"no_score_source"}}
+	}
+	for _, src := range g.cfg.RiskSources {
+		score, reasons, err := src.Score(ctx, r, id.Subject)
+		if err != nil || score > 100 {
+			score, reasons = 100, []string{"unavailable"}
+		}
+		if score < 0 {
+			score = 0
+		}
+		for _, why := range reasons {
+			v.Reasons = append(v.Reasons, src.Name()+":"+cleanText(why, 60))
+		}
+		if score > v.Score {
+			v.Score = score
+		}
+	}
 	threshold := route.Threshold
 	if threshold <= 0 || threshold > 100 {
 		threshold = DefaultThreshold

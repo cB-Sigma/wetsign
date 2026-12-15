@@ -78,6 +78,12 @@ type Config struct {
 	// Scorer turns a request's evidence into a score for routes that ask only when a request looks automated.
 	// Defaults to DefaultScorer.
 	Scorer Scorer
+	// RiskSources are scores from systems the adopter already runs (reCAPTCHA, Turnstile, hCaptcha). Each is
+	// asked for every request on an ask-when-suspected route; the highest score stands.
+	RiskSources []RiskSource
+	// NoBuiltinEvidence switches the gate's own page evidence off, leaving the decision to RiskSources. With
+	// neither, every request on an ask-when-suspected route is asked.
+	NoBuiltinEvidence bool
 	// HopKey is the gate's key for RFC 9421 signatures on its server-to-server hops. When set, its public half is
 	// served at the keys endpoint with use "hop".
 	HopKey *httpsig.Key
