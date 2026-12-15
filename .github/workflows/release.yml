@@ -2,7 +2,9 @@ name: Release
 # A version tag (v1.2.3) publishes a release: the checks of ci.yml, the container image on GHCR for linux/amd64 and
 # linux/arm64 (ghcr.io/cb-sigma/wetsign:1.2.3, :1.2 and :latest; a prerelease tag such as v1.2.3-rc.1 only
 # :1.2.3-rc.1), a GitHub release with the wetsign binary for Linux, macOS and Windows, built by GoReleaser
-# (.goreleaser.yaml), and the web component on npm (@cb-sigma/wetsign, dist-tag next for a prerelease).
+# (.goreleaser.yaml), and the npm packages (dist-tag next for a prerelease): @cb-sigma/wetsign (browser),
+# @cb-sigma/wetsign-react, @cb-sigma/wetsign-node and the six @cb-sigma/wetsign-<platform>-<arch> packages that carry
+# the released binary for it.
 #
 # Two ways to cut one:
 #   * Push a tag vX.Y.Z.
@@ -12,8 +14,8 @@ name: Release
 # Either way CHANGELOG.md must have a section "## X.Y.Z" (scripts/release-notes.sh): the first job refuses the release
 # without one, before a tag is created or anything is built, and that section becomes the GitHub release's body.
 #
-# The npm package is published only when the NPM_TOKEN secret is set; without it the npm job says so and the rest of
-# the release goes ahead.
+# The npm packages are published only when the NPM_TOKEN secret is set; without it the npm job says so and the rest
+# of the release goes ahead.
 
 on:
   push:
@@ -163,8 +165,9 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ needs.tag.outputs.ref }}
 
   npm:
-    name: npm package
-    needs: [tag, check]
+    name: npm packages
+    # After the GitHub release: the platform packages carry the very binaries that release published.
+    needs: [tag, check, goreleaser]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -177,7 +180,7 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NPM_TOKEN" ]; then
-            echo "::notice title=npm package not published::The NPM_TOKEN secret is not set, so @cb-sigma/wetsign was not published. The rest of the release is unaffected."
+            echo "::notice title=npm packages not published::The NPM_TOKEN secret is not set, so the npm packages were not published. The rest of the release is unaffected."
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
@@ -191,34 +194,70 @@ jobs:
         with:
           node-version: 24.22.1
           registry-url: https://registry.npmjs.org
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Dependencies
+      # The binaries come from the GitHub release itself and are checked against its checksums.
+      - name: Released binaries
         if: steps.token.outputs.publish == 'true'
-        run: cd web && npm ci
-      # The package's version is the tag's, whatever web/package.json says.
-      - name: Version from the tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF: ${{ needs.tag.outputs.ref }}
+        run: |
+          mkdir release-dist
+          gh release download "$REF" --repo "$GITHUB_REPOSITORY" --dir release-dist --pattern 'wetsign_*' --pattern checksums.txt
+          cd release-dist
+          sha256sum --check --ignore-missing checksums.txt
+          test "$(ls wetsign_* | wc -l)" -eq 6
+      # Every package's version is the tag's, whatever its package.json says.
+      - name: Build the browser package
         if: steps.token.outputs.publish == 'true'
         env:
           REF: ${{ needs.tag.outputs.ref }}
-        run: cd web && npm version "${REF#v}" --no-git-tag-version --allow-same-version
-      - name: Build
+        run: |
+          cd web
+          npm ci
+          npm version "${REF#v}" --no-git-tag-version --allow-same-version
+          npm run build
+      - name: Build the React module
         if: steps.token.outputs.publish == 'true'
-        run: cd web && npm run build
+        env:
+          REF: ${{ needs.tag.outputs.ref }}
+        run: |
+          cd sdk/react
+          npm ci
+          npm version "${REF#v}" --no-git-tag-version --allow-same-version
+          # It needs exactly the browser package released with it.
+          npm pkg set "dependencies.@cb-sigma/wetsign=${REF#v}"
+          npm run build
+      - name: Build the Node module and its platform packages
+        if: steps.token.outputs.publish == 'true'
+        env:
+          REF: ${{ needs.tag.outputs.ref }}
+        run: |
+          cd sdk/node
+          npm ci
+          node scripts/pack-platform.mjs ../../release-dist "${REF#v}"
+          npm run build
       # A version already on npm is skipped, so a failed run can be re-run from the same tag. A prerelease
-      # (1.2.3-rc.1) goes to the dist-tag next, never latest.
+      # (1.2.3-rc.1) goes to the dist-tag next, never latest. A package is published only after the ones it needs:
+      # the platform packages before the Node module, the browser package before the React module.
       - name: Publish
         if: steps.token.outputs.publish == 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          cd web
-          name="$(node -p "require('./package.json').name")"
-          version="$(node -p "require('./package.json').version")"
-          if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "$name@$version is already on npm, skipped"
-            exit 0
-          fi
-          tag=latest
-          case "$version" in *-*) tag=next ;; esac
-          npm publish --provenance --access public --tag "$tag"
+          publish() {
+            ( cd "$1"
+              name="$(node -p "require('./package.json').name")"
+              version="$(node -p "require('./package.json').version")"
+              if npm view "$name@$version" version >/dev/null 2>&1; then
+                echo "$name@$version is already on npm, skipped"
+                exit 0
+              fi
+              tag=latest
+              case "$version" in *-*) tag=next ;; esac
+              npm publish --provenance --access public --tag "$tag" --ignore-scripts
+            )
+          }
+          for dir in sdk/node/npm-out/*/; do publish "$dir"; done
+          publish sdk/node
+          publish web
+          publish sdk/react
