@@ -2,6 +2,8 @@ module github.com/cB-Sigma/wetsign
 
 go 1.26.0
 
+toolchain go1.26.12
+
 // npm packages can contain .go files; keep the go command out of the web and e2e dependencies.
 ignore (
 	./e2e/node_modules
