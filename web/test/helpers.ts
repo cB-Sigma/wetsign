@@ -8,11 +8,15 @@ export interface Call {
   body: unknown;
 }
 
-/** A fetch mock that records every call and answers through handler. */
-export function mockFetch(handler: (c: Call, n: number) => Response | Promise<Response>) {
+/**
+ * A fetch mock that records every call and answers through handler. Page-token requests (evidence/token) are
+ * answered 404 and not recorded, unless `tokens` is set: then they go to the handler like any other call.
+ */
+export function mockFetch(handler: (c: Call, n: number) => Response | Promise<Response>, opts: { tokens?: boolean } = {}) {
   const calls: Call[] = [];
   const f = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const c: Call = { url: String(input), method: (init.method || 'GET').toUpperCase(), headers: new Headers(init.headers), body: init.body };
+    if (!opts.tokens && c.url.endsWith('/evidence/token')) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
     calls.push(c);
     return handler(c, calls.length);
   });
@@ -26,7 +30,7 @@ export function approval(over: Partial<ApprovalView> = {}): ApprovalView {
     challenge: 'Y2hhbGxlbmdl',
     action_digest: 'ZGlnZXN0',
     required: { tier: 1 },
-    summary: { verb: 'Pay ₹5,000 to Acme Ltd', risk: 'payment', site: 'Seva demo portal', fields: [{ label: 'Payee', value: 'Acme Ltd' }, { label: 'Amount', value: '₹5,000' }] },
+    summary: { message: 'Delete project Harbor permanently', risk: 'delete', site: 'Driftwood', fields: [{ label: 'Project', value: 'Harbor' }, { label: 'Effect', value: 'Cannot be undone' }] },
     expires_at: Math.floor(Date.now() / 1000) + 180,
     approvers: [
       { id: 'passkey', kind: 'webauthn', label: 'Passkey on this device', tier: 1, usable: true },
@@ -75,10 +79,15 @@ export async function dialogRoot(): Promise<ShadowRoot> {
   );
 }
 
+/** A button's accessible name, as far as these elements set it: aria-label, else its text. */
+export function accessibleName(b: Element): string {
+  return b.getAttribute('aria-label') || (b.textContent || '').trim();
+}
+
 export function button(root: ParentNode, name: string | RegExp): HTMLButtonElement {
   const all = Array.from(root.querySelectorAll('button'));
-  const b = all.find((x) => (typeof name === 'string' ? x.textContent === name : name.test(x.textContent || '')));
-  if (!b) throw new Error('no button ' + name + ' in ' + all.map((x) => x.textContent).join(' | '));
+  const b = all.find((x) => (typeof name === 'string' ? accessibleName(x) === name : name.test(accessibleName(x))));
+  if (!b) throw new Error('no button ' + name + ' in ' + all.map(accessibleName).join(' | '));
   return b;
 }
 

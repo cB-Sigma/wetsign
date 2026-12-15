@@ -100,7 +100,7 @@ production API. An adopter adapts it to their gateway's documentation.
 | Sandes, Kavach, Mobile Seva as named senders | Each needs its own account and API. | Nothing new: use the OTP sender contract above and bridge to the service. |
 
 **Aadhaar eSign, as designed.** The "document" would be a canonical rendering of the stored action, including the
-challenge nonce. Its SHA-256 goes in `InputHash`. `docInfo` carries the first 50 characters of the action's verb.
+challenge nonce. Its SHA-256 goes in `InputHash`. `docInfo` carries the first 50 characters of the action's message.
 The returned signature is verified offline against the CCA certificate chain. In OTP mode the code is typed into
 the desktop page, so it is tier 1. In fingerprint, iris or face mode it needs a live body part the desktop does
 not have, so tier 2; the consent page still shows the action on the desktop, so not tier 3.

@@ -214,10 +214,10 @@ type field struct {
 }
 
 type summary struct {
-	Verb   string  `json:"verb"`
-	Risk   string  `json:"risk"`
-	Site   string  `json:"site,omitempty"`
-	Fields []field `json:"fields"`
+	Message string  `json:"message"`
+	Risk    string  `json:"risk"`
+	Site    string  `json:"site,omitempty"`
+	Fields  []field `json:"fields"`
 }
 
 type requester struct {
@@ -268,7 +268,7 @@ func (a *Approver) Start(ctx context.Context, s *gate.Session) (any, error) {
 	}
 	sum := s.Action.Summary
 	in := CreateRequest{ID: s.ApprovalID, Challenge: b64.EncodeToString(s.Challenge), ActionDigest: b64.EncodeToString(s.ActionDigest),
-		Subject: s.Action.Subject, Summary: summary{Verb: sum.Verb, Risk: sum.Risk, Site: sum.Site, Fields: []field{}},
+		Subject: s.Action.Subject, Summary: summary{Message: sum.Message, Risk: sum.Risk, Site: sum.Site, Fields: []field{}},
 		RequiredTier: int(s.Required.Tier), ExpiresAt: s.ExpiresAt.Unix(), Requester: requester{Site: sum.Site, Host: s.Action.Host}}
 	for _, f := range sum.Fields {
 		in.Summary.Fields = append(in.Summary.Fields, field(f))

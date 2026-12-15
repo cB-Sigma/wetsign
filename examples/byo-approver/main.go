@@ -48,10 +48,10 @@ type request struct {
 	ActionDigest string `json:"action_digest"`
 	Subject      string `json:"subject"`
 	Summary      struct {
-		Verb   string  `json:"verb"`
-		Risk   string  `json:"risk"`
-		Site   string  `json:"site"`
-		Fields []field `json:"fields"`
+		Message string  `json:"message"`
+		Risk    string  `json:"risk"`
+		Site    string  `json:"site"`
+		Fields  []field `json:"fields"`
 	} `json:"summary"`
 	RequiredTier int   `json:"required_tier"`
 	ExpiresAt    int64 `json:"expires_at"`
@@ -145,7 +145,7 @@ func (s *service) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ch, err := b64.DecodeString(req.Challenge)
-	if err != nil || len(ch) != 32 || req.Summary.Verb == "" {
+	if err != nil || len(ch) != 32 || req.Summary.Message == "" {
 		http.Error(w, "malformed approval request", http.StatusBadRequest)
 		return
 	}
@@ -228,7 +228,7 @@ func terminal(in *bufio.Reader, out io.Writer) func(request, string) bool {
 		if r.Summary.Site != "" {
 			fmt.Fprintf(out, "Site:   %s\n", clean(r.Summary.Site))
 		}
-		fmt.Fprintf(out, "Action: %s (%s)\n", clean(r.Summary.Verb), clean(r.Summary.Risk))
+		fmt.Fprintf(out, "Action: %s (%s)\n", clean(r.Summary.Message), clean(r.Summary.Risk))
 		for _, f := range r.Summary.Fields {
 			fmt.Fprintf(out, "  %s: %s\n", clean(f.Label), clean(f.Value))
 		}

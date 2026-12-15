@@ -1,5 +1,7 @@
+import { BaseElement } from './dom.js';
 import { readProblem } from './api.js';
 import { WetsignError } from './errors.js';
+import { prepareEvidence } from './evidence.js';
 import { wetsignFetch } from './fetch.js';
 import { PROBLEM_REFUSED } from './types.js';
 
@@ -53,7 +55,7 @@ function toJSON(list: [string, string, Element | null][]): string {
  * Sends the form through wetsignFetch. The label is the plain, risk-worded name of the action: it becomes the
  * submit button's accessible name, so that anyone (or anything) reading the page sees what the button does.
  */
-export class WetsignAction extends HTMLElement {
+export class WetsignAction extends BaseElement {
   static observedAttributes = ['label', 'risk'];
 
   #observer: MutationObserver | undefined;
@@ -64,6 +66,8 @@ export class WetsignAction extends HTMLElement {
   connectedCallback(): void {
     this.addEventListener('submit', this.#onSubmit);
     this.#apply();
+    // A page token now, so the submit can carry what the page saw (see evidence.ts).
+    void prepareEvidence({ endpoint: this.getAttribute('endpoint') || undefined });
     // The form may be parsed after the element is upgraded.
     if (typeof MutationObserver !== 'undefined') {
       this.#observer = new MutationObserver(() => this.#apply());
@@ -157,6 +161,7 @@ export class WetsignAction extends HTMLElement {
       const res = await wetsignFetch(url.href, init, {
         endpoint: this.getAttribute('endpoint') || undefined,
         enrollUrl: this.getAttribute('enroll-url') || undefined,
+        evidence: this.getAttribute('evidence') === 'off' ? false : this,
       });
       if (res.ok) {
         this.#emit<SuccessDetail>('wetsign-success', { response: res });

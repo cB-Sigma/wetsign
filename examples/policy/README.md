@@ -33,7 +33,7 @@ curl -s -X POST 'http://localhost:8181/v1/data/wetsign/decision?provenance=false
     "phase": "challenge",
     "subject": "alice@example.com",
     "action": {"method": "POST", "host": "portal.example", "path": "/payments", "query": "",
-               "content_type": "application/json", "risk": "payment", "verb": "Pay 25000 to Acme Ltd",
+               "content_type": "application/json", "risk": "payment", "message": "Pay 25000 to Acme Ltd",
                "fields": {"amount": "25000", "payee": "Acme Ltd"}, "digest": "..."},
     "baseline": {"tier": 1, "verified_separation": false}
   }
@@ -58,7 +58,7 @@ reference.
 ```text
 input.phase                 "challenge" before approval, "release" just before the action runs
 input.subject               the signed-in user
-input.action                method, host, path, query, content_type, risk, verb, fields (object by label), digest
+input.action                method, host, path, query, content_type, risk, message, fields (object by label), digest
 input.baseline              tier and verified_separation the route demands
 input.approval              release only: approver, kind, tier, binding, separation, display, approved_at
 ```
@@ -92,7 +92,7 @@ container and checks the raise, deny and allow cases, an undefined document and 
 
 ## The field the policy reads
 
-The example policy reads the payment amount from a summary field labelled `amount` that holds a plain number.
-`examples/config/proxy.yaml` labels its field `Amount` and prefixes the value with "₹", for people to read. Used
-together as they are, the policy cannot read the amount and treats every payment as large. Add a field for the
-policy to the route, for example `{label: amount, value: "{{.form.amount}}"}`.
+The example policy reads the payment amount from a summary field labelled `amount` that holds a plain number. A
+field written for people to read, labelled `Amount` with a currency sign in the value, cannot be read by it, and
+every payment then counts as large. Give such a route a field for the policy as well, for example
+`{label: amount, value: "{{.form.amount}}"}`.

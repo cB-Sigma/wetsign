@@ -10,7 +10,7 @@ authenticated server-to-server channel. The desktop browser is not in the path. 
 ## What it sends, and what it accepts
 
 - **The push.** `POST /auth/v2/auth` with `factor=push`, `device=auto`, `async=1`, and `pushinfo` built only from
-  the stored summary: `Action` (the verb), `Site`, each field, and `Check`, a short fingerprint of the challenge.
+  the stored summary: `Action` (the message), `Site`, each field, and `Check`, a short fingerprint of the challenge.
   Requests are signed with Duo's v5 scheme (HMAC-SHA512) under your secret key.
 - **Verified Duo Push**, on by default: the page shows a code that the person types into Duo Mobile, so a
   desktop-only agent cannot approve silently. If Duo does not issue a code, `start` fails rather than fall back to a

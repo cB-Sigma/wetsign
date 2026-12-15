@@ -12,27 +12,24 @@ identity:
     url: http://app:3000/whoami      # 200 {"sub": "...", "auth_time": 1797346800} for a signed-in session
 
 routes:
-  - match: POST /api/pay
+  - match: DELETE /api/projects/{id}
     tier: 1
-    summary:
-      verb: "Pay ₹{{.form.amount}} to {{.form.payee}}"
-      risk: payment
-      fields:
-        - {label: Payee, value: "{{.form.payee}}"}
-        - {label: Amount, value: "₹{{.form.amount}}"}
-  - match: POST /api/filings/{id}/submit
-    tier: 3
-    summary:
-      verb: "Submit {{.json.form}} for {{.json.period}}"
-      risk: submit
-      fields:
-        - {label: Filing, value: "{{.path.id}}"}
-  - match: DELETE /api/account
+    message: "Delete project {{.path.id}} permanently"
+    risk: delete
+    fields:
+      - {label: Project, value: "{{.path.id}}"}
+  - match: POST /api/projects/{id}/admins
+    tier: 3                            # approved on the person's phone
+    message: "Add {{.json.email}} as an admin of {{.path.id}}"
+    risk: change
+    fields:
+      - {label: Email, value: "{{.json.email}}"}
+      - {label: Project, value: "{{.path.id}}"}
+  - match: POST /api/workspace/transfer
     tier: 2
     verified_separation: true          # only an attested hardware key
-    summary:
-      verb: Delete account permanently
-      risk: delete
+    message: "Transfer ownership of the workspace to {{.form.member}}"
+    risk: change
 
 approvers:
   builtin:

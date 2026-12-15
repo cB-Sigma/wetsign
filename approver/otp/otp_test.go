@@ -77,12 +77,12 @@ func codeOf(t *testing.T, text string) string {
 }
 
 type harness struct {
-	t      *testing.T
-	clk    *clock
-	sender *fakeSender
-	srv    http.Handler
-	ran    int
-	verb   string
+	t       *testing.T
+	clk     *clock
+	sender  *fakeSender
+	srv     http.Handler
+	ran     int
+	message string
 }
 
 const origin = "http://portal.test"
@@ -99,7 +99,7 @@ func numbers(_ context.Context, subject string) (Recipient, error) {
 
 func newHarness(t *testing.T, extra ...gate.Approver) *harness {
 	t.Helper()
-	h := &harness{t: t, clk: &clock{t: time.Unix(1_800_000_000, 0)}, sender: &fakeSender{}, verb: "Pay ₹5,000 to Acme Ltd"}
+	h := &harness{t: t, clk: &clock{t: time.Unix(1_800_000_000, 0)}, sender: &fakeSender{}, message: "Pay ₹5,000 to Acme Ltd"}
 	ap, err := New(Config{Sender: h.sender, Recipient: numbers, Now: h.clk.now})
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func newHarness(t *testing.T, extra ...gate.Approver) *harness {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	sum := func(_ *http.Request, _ []byte) (gate.Summary, error) {
-		return gate.Summary{Verb: h.verb, Risk: "payment"}, nil
+		return gate.Summary{Message: h.message, Risk: "payment"}, nil
 	}
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { h.ran++; w.WriteHeader(200) })
 	mux.Handle("POST /pay", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierFriction}, Summarize: sum})(ok))
@@ -341,7 +341,7 @@ func TestRecipientLookupFailure(t *testing.T) {
 
 func TestMessageFitsWithLongVerb(t *testing.T) {
 	h := newHarness(t)
-	h.verb = "Transfer ₹12,34,56,789 from the district treasury account to " + strings.Repeat("a very long payee name ", 10)
+	h.message = "Transfer ₹12,34,56,789 from the district treasury account to " + strings.Repeat("a very long payee name ", 10)
 	id := h.challenge("/pay", "alice").Wetsign.Approval.ID
 	if w := h.start(id, "alice"); w.Code != 200 {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
@@ -363,10 +363,10 @@ func TestMessageFitsWithLongVerb(t *testing.T) {
 
 func TestRender(t *testing.T) {
 	long := strings.Repeat("x", 300)
-	for _, tc := range []struct{ site, verb string }{{"", "Pay"}, {long, long}, {"स्थल", "भुगतान ₹5"}, {"A\x00B", "Del\u202eete"}} {
-		out, err := render(DefaultTemplate, tc.site, tc.verb, "01234567", "abcdef")
+	for _, tc := range []struct{ site, message string }{{"", "Pay"}, {long, long}, {"स्थल", "भुगतान ₹5"}, {"A\x00B", "Del\u202eete"}} {
+		out, err := render(DefaultTemplate, tc.site, tc.message, "01234567", "abcdef")
 		if err != nil || len(out) > 160 || !strings.Contains(out, "code 01234567 to ") || !strings.HasSuffix(out, "Ref abcdef") {
-			t.Fatalf("%q: %q %v", tc.verb, out, err)
+			t.Fatalf("%q: %q %v", tc.message, out, err)
 		}
 		for _, r := range out {
 			if !gsmSafe(r) {
@@ -385,11 +385,11 @@ func TestConfigValidation(t *testing.T) {
 		{Sender: s, Recipient: numbers, Digits: 9},
 		{Sender: s, Recipient: numbers, MaxTries: 11},
 		{Sender: s, Recipient: numbers, Template: "code {code}"},
-		{Sender: s, Recipient: numbers, Template: "{verb}"},
-		{Sender: s, Recipient: numbers, Template: "{code} {code} {verb}"},
-		{Sender: s, Recipient: numbers, Template: "{code} {verb} {other}"},
-		{Sender: s, Recipient: numbers, Template: "€ {code} {verb}"},
-		{Sender: s, Recipient: numbers, Template: strings.Repeat("x", 140) + "{code}{verb}"},
+		{Sender: s, Recipient: numbers, Template: "{message}"},
+		{Sender: s, Recipient: numbers, Template: "{code} {code} {message}"},
+		{Sender: s, Recipient: numbers, Template: "{code} {message} {other}"},
+		{Sender: s, Recipient: numbers, Template: "€ {code} {message}"},
+		{Sender: s, Recipient: numbers, Template: strings.Repeat("x", 140) + "{code}{message}"},
 		{Recipient: numbers, HTTP: &HTTPSender{URL: "http://sms.example/send"}},
 	}
 	for i, c := range bad {

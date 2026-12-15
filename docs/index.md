@@ -7,15 +7,28 @@ description: A human signature on every high-risk action, wired into what you al
 
 **A human signature on every high-risk action, wired into what you already run.**
 
-A submit, a payment, a delete or a signature on your website cannot complete without a fresh approval by a person,
-bound to that exact action. wetsign plugs into what you already run: your sign-in, passkeys, your identity provider
-or Duo, Redis, Valkey or Postgres, Envoy, Traefik or your Go code, your policy engine and your logs. No new user
-directory, no audit store of its own, no vendor.
+wetsign makes sure a person really meant the important things done on your website: deleting a project for good,
+adding an admin, signing a document. Without their approval, the action does not happen.
 
-AI computer-use agents drive the user's own logged-in browser. The server sees an ordinary session with the right
-cookies. wetsign does not try to tell the agent from the person. It gates the action: the first request is always
-refused, the server keeps its own copy of the action, and only that copy runs, once, after a person approved
-exactly it.
+AI agents can now use a person's computer for them. They click and type in the person's own browser, already
+signed in to your site. To your server, the agent looks exactly like the person. So wetsign holds the action, asks
+the person in plain words ("Delete project Apollo permanently?"), and lets through exactly what they approved,
+once.
+
+It plugs into what you already run: your sign-in, passkeys, your identity provider or Duo, Redis, Valkey or
+Postgres, Express, your Go code, Envoy or Traefik, your policy engine and your logs. No new user directory, no
+audit store of its own, no vendor.
+
+```js
+app.delete(
+  '/api/projects/:id',
+  wetsign.guard({ tier: 1, message: (req) => `Delete project ${req.params.id} permanently` }),
+  deleteProject, // your own handler, unchanged
+);
+```
+
+`tier` is how the person must approve: **1** a passkey on this computer, **2** a security key, **3** their phone.
+Start with [Node and React](getting-started/node-react.md).
 
 !!! warning "What has been proven, and what has not"
     Nothing in wetsign has been tested against OpenAI Skydive or any other real computer-use agent. One claim is
@@ -57,13 +70,14 @@ Each integration is optional, switched on by its own settings, only narrows, and
 
     [:octicons-arrow-right-24: State](integrations/state.md)
 
--   :material-lan: **Your proxy or your Go code**
+-   :material-lan: **Your Node app, your Go code or your proxy**
 
     ---
 
-    Go middleware, an in-path proxy behind nginx or Caddy, or an external authorizer for Envoy and Traefik.
+    Express middleware, Go middleware, an in-path proxy behind nginx or Caddy, or an external authorizer for Envoy
+    and Traefik.
 
-    [:octicons-arrow-right-24: Proxies](integrations/proxies.md)
+    [:octicons-arrow-right-24: Node and React](getting-started/node-react.md) · [Deployment modes](how-it-works/deployment-modes.md) · [Proxies](integrations/proxies.md)
 
 -   :material-scale-balance: **Your policy engine**
 
@@ -95,7 +109,7 @@ sequenceDiagram
     participant K as Security key or phone
     participant A as Application
 
-    D->>G: The action (for example POST /api/pay)
+    D->>G: The action (for example DELETE /api/projects/apollo)
     G->>G: Store the action with a random nonce
     G-->>D: 401 with the challenge and the server's summary
     D-->>H: Shows the summary
@@ -107,13 +121,22 @@ sequenceDiagram
     G->>A: The stored action, with its receipt
 ```
 
-Read the [overview](how-it-works/overview.md) next, or go straight to the [quick start](getting-started/quickstart.md).
+Read the [overview](how-it-works/overview.md) next, or go straight to [Node and React](getting-started/node-react.md).
+
+## Ask every time, or only when it looks automated
+
+You choose per action. `when: always` (the default) asks every time: use it for anything you cannot undo.
+`when: suspected` leaves people alone and asks only when the request looks automated: for everyday actions such as
+adding an admin. The signs it looks for are hints, not proof, and they have not been tested against a real AI
+agent. See [when to ask](how-it-works/when-to-ask.md).
 
 ## Where to go next
 
 <div class="grid cards" markdown>
 
+-   [:octicons-rocket-24: **Node and React**](getting-started/node-react.md): about ten lines on the server, ten on the page.
 -   [:octicons-rocket-24: **Quick start**](getting-started/quickstart.md): the demo, then proxy mode, then Go.
+-   [:octicons-question-24: **When to ask**](how-it-works/when-to-ask.md): always, or only when it looks automated.
 -   [:octicons-stack-24: **Tiers**](how-it-works/tiers.md): what each approval proves, and what it does not.
 -   [:octicons-shield-check-24: **Threat model**](security/threat-model.md): the adversary, and what stops what.
 -   [:octicons-gear-24: **Configuration**](reference/configuration.md): every YAML key.

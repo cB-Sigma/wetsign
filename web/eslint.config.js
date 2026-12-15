@@ -18,6 +18,15 @@ export default tseslint.config(
     },
   },
   {
+    // The Playwright script runs in Node; the callbacks it hands to page.evaluate run in the page.
+    files: ['test/browser/**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: { require: 'readonly', process: 'readonly', __dirname: 'readonly', Buffer: 'readonly', console: 'readonly', setTimeout: 'readonly', window: 'readonly', document: 'readonly', navigator: 'readonly', customElements: 'readonly' },
+    },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
     files: ['build.mjs'],
     languageOptions: { globals: { process: 'readonly' } },
   },

@@ -26,9 +26,9 @@ type Field struct {
 // Summary is what the human is shown. It is set by the server from the stored action, never by the page, and it
 // is covered by the action digest, so the text that was approved cannot be swapped for another.
 type Summary struct {
-	// Verb is the plain, risk-worded name of the action, used as the accessible name of the button that starts it
-	// and as the heading of the approval: "Pay ₹5,000 to Acme Ltd", "Delete account permanently".
-	Verb string `json:"verb"`
+	// Message is the plain, risk-worded name of the action, used as the accessible name of the button that starts it
+	// and as the heading of the approval: "Delete project Harbor permanently", "Add sam@example.com as an admin".
+	Message string `json:"message"`
 	// Risk classifies the action: payment, delete, sign, submit, change or other.
 	Risk string `json:"risk"`
 	// Site names the requester, always shown.
@@ -37,14 +37,14 @@ type Summary struct {
 }
 
 const (
-	maxVerbLen   = 120
-	maxFieldLen  = 200
-	maxFields    = 12
-	maxLabelLen  = 40
-	maxSiteLen   = 80
-	maxPathLen   = 4096
-	maxQueryLen  = 8192
-	maxHeaderLen = 512
+	maxMessageLen = 120
+	maxFieldLen   = 200
+	maxFields     = 12
+	maxLabelLen   = 40
+	maxSiteLen    = 80
+	maxPathLen    = 4096
+	maxQueryLen   = 8192
+	maxHeaderLen  = 512
 )
 
 var validRisk = map[string]bool{"payment": true, "delete": true, "sign": true, "submit": true, "change": true, "other": true}
@@ -86,12 +86,12 @@ func cleanText(s string, limit int) string {
 // normalize returns the summary as it will be stored, shown and hashed.
 func (s Summary) normalize() (Summary, error) {
 	out := Summary{
-		Verb: cleanText(s.Verb, maxVerbLen),
-		Risk: strings.ToLower(strings.TrimSpace(s.Risk)),
-		Site: cleanText(s.Site, maxSiteLen),
+		Message: cleanText(s.Message, maxMessageLen),
+		Risk:    strings.ToLower(strings.TrimSpace(s.Risk)),
+		Site:    cleanText(s.Site, maxSiteLen),
 	}
-	if out.Verb == "" {
-		return Summary{}, errors.New("wetsign: an action summary needs a verb")
+	if out.Message == "" {
+		return Summary{}, errors.New("wetsign: an action summary needs a message")
 	}
 	if out.Risk == "" {
 		out.Risk = "other"
@@ -215,7 +215,7 @@ func (a Action) Digest() []byte {
 	w.bytes(a.BodySHA256)
 	w.signed(a.BodyLength)
 	w.str(a.Subject)
-	w.str(a.Summary.Verb)
+	w.str(a.Summary.Message)
 	w.str(a.Summary.Risk)
 	w.str(a.Summary.Site)
 	w.num(uint64(len(a.Summary.Fields)))

@@ -1,53 +1,58 @@
 {{define "content"}}
-<h1>Dashboard</h1>
-<p class="lede">Three high-risk actions. Each one stops for a fresh approval by a person, bound to exactly what you send; change anything after approving and it is refused.</p>
+<h1>{{.Workspace}}</h1>
+<p class="lede">Three actions nobody can undo. Each one stops for a fresh approval by a person, bound to exactly what you send; change anything after approving and it is refused.</p>
 <div class="cards">
-  <section class="card" aria-labelledby="pay-title">
-    <h2 id="pay-title">Pay a supplier</h2>
-    <p class="muted">Needs tier 1: confirm on this device with a passkey. Strong friction, not proof of a separate device.</p>
-    <wetsign-action id="pay" label="Pay ₹5,000 to Acme Ltd" risk="payment" enroll-url="/security">
-      <form action="/api/pay" method="post" class="stack">
-        <label for="pay-payee">Payee</label>
-        <input id="pay-payee" name="payee" value="Acme Ltd" required maxlength="60">
-        <label for="pay-amount">Amount in rupees</label>
-        <input id="pay-amount" name="amount" type="number" value="5000" min="1" max="10000000" step="1" required>
-        <button type="submit" class="primary"></button>
-      </form>
-    </wetsign-action>
-    <p class="result" role="status" aria-live="polite" data-result-for="pay"></p>
+  <section class="card" aria-labelledby="projects-title">
+    <h2 id="projects-title">Projects</h2>
+    <p class="muted">Deleting a project needs a passkey on this computer. That stops anything from deleting it silently, but it cannot prove that a person on another device agreed.</p>
+    <ul class="projects" id="projects">
+      {{range .State.Projects}}
+      <li data-project="{{.ID}}">
+        <span><strong>{{.Name}}</strong> <span class="muted">updated {{.Updated}}</span></span>
+        <wetsign-action id="delete-{{.ID}}" data-result="projects" label="Delete project {{.Name}} permanently" risk="delete" enroll-url="/security">
+          <form action="/api/projects/delete" method="post">
+            <input type="hidden" name="project" value="{{.ID}}">
+            <button type="submit" class="danger"></button>
+          </form>
+        </wetsign-action>
+      </li>
+      {{end}}
+    </ul>
+    <p id="projects-empty" class="muted"{{if .State.Projects}} hidden{{end}}>No projects left. Sign in again to put them back.</p>
+    <p class="result" role="status" aria-live="polite" data-result-for="projects"></p>
   </section>
 
-  <section class="card" aria-labelledby="filing-title">
-    <h2 id="filing-title">Submit a tax filing</h2>
-    <p class="muted">Needs tier 3: approve on your phone, which shows the filing. Strong friction: the site cannot prove what the phone showed.</p>
-    <wetsign-action id="filing" json label="Submit GSTR-3B for 2026-11" risk="submit" enroll-url="/security">
-      <form action="/api/filing" method="post" class="stack">
-        <label for="filing-form">Form</label>
-        <select id="filing-form" name="form">
-          <option value="GSTR-3B" selected>GSTR-3B (monthly summary return)</option>
-          <option value="GSTR-1">GSTR-1 (outward supplies)</option>
-          <option value="ITR-1">ITR-1 (income tax return)</option>
+  <section class="card" aria-labelledby="admin-title">
+    <h2 id="admin-title">Add an admin</h2>
+    <p class="muted">Needs your phone: it shows who is being added, and you approve there. Strong friction, but the site cannot prove what the phone showed.</p>
+    <wetsign-action id="admin" json label="Add sam@example.com as an admin{{if .State.Projects}} of {{(index .State.Projects 0).Name}}{{end}}" risk="change" enroll-url="/security">
+      <form action="/api/admins" method="post" class="stack">
+        <label for="admin-email">Email</label>
+        <input id="admin-email" name="email" type="email" value="sam@example.com" required maxlength="100" autocomplete="off">
+        <label for="admin-project">Project</label>
+        <select id="admin-project" name="project">
+          {{range .State.Projects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
         </select>
-        <label for="filing-period">Period</label>
-        <input id="filing-period" name="period" type="month" value="2026-11" required>
-        <label for="filing-tax">Tax payable in rupees</label>
-        <input id="filing-tax" name="tax" type="number" value="1200" min="0" step="1" required>
         <button type="submit" class="primary"></button>
       </form>
     </wetsign-action>
-    <p class="result" role="status" aria-live="polite" data-result-for="filing"></p>
+    <p class="result" role="status" aria-live="polite" data-result-for="admin"></p>
   </section>
 
-  <section class="card danger" aria-labelledby="delete-title">
-    <h2 id="delete-title">Delete your account</h2>
-    <p class="muted">Needs tier 2 with verified separation: only a registered, attested hardware security key can approve it. This is the one approval here that is enforceable: the action cannot complete without the key.</p>
-    {{if not .Hardware}}<p class="note">This demo was started without hardware keys (<code>-key-roots</code> and <code>-key-aaguids</code>), so no approver can meet this requirement and the action is refused. There is no weaker fallback.</p>{{end}}
-    <wetsign-action id="delete" label="Delete account permanently" risk="delete" enroll-url="/security">
-      <form action="/api/delete-account" method="post">
+  <section class="card danger" aria-labelledby="transfer-title">
+    <h2 id="transfer-title">Transfer ownership</h2>
+    <p class="muted">Needs a security key: a registered hardware key the site checked when it was added. This is the one approval here that is enforced: the action cannot complete without the key.</p>
+    {{if not .Hardware}}<p class="note">No security key can be set up in this demo, so this action is always refused. That is on purpose: there is no weaker way round it. To try it with a key, start the demo with <code>-key-roots</code> and <code>-key-aaguids</code>.</p>{{end}}
+    <wetsign-action id="transfer" data-workspace="{{.Workspace}}" label="Transfer ownership of {{.Workspace}} to {{(index .Members 0).Name}}" risk="change" enroll-url="/security">
+      <form action="/api/transfer-ownership" method="post" class="stack">
+        <label for="transfer-member">New owner</label>
+        <select id="transfer-member" name="member">
+          {{range .Members}}<option value="{{.ID}}" data-name="{{.Name}}">{{.Name}} ({{.Email}})</option>{{end}}
+        </select>
         <button type="submit" class="danger"></button>
       </form>
     </wetsign-action>
-    <p class="result" role="status" aria-live="polite" data-result-for="delete"></p>
+    <p class="result" role="status" aria-live="polite" data-result-for="transfer"></p>
   </section>
 </div>
 
@@ -62,10 +67,10 @@
     <h2 id="receipt-title">What just happened</h2>
     <div id="receipt">
       {{with .State.Receipt}}
-      <p class="verb">{{.Verb}}</p>
+      <p class="message">{{.Message}}</p>
       <dl class="facts">
         <dt>Approved with</dt><dd>{{.ApproverWords}}</dd>
-        <dt>Tier</dt><dd>{{.TierWords}}</dd>
+        <dt>How strong</dt><dd>{{.TierWords}}</dd>
         <dt>Binding</dt><dd>{{.BindingWords}}</dd>
         <dt>Separation</dt><dd>{{.SeparationWords}}</dd>
         <dt>Display</dt><dd>{{.DisplayWords}}</dd>

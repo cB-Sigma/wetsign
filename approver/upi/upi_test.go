@@ -65,7 +65,7 @@ func newHarness(t *testing.T) *harness {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	sum := func(*http.Request, []byte) (gate.Summary, error) {
-		return gate.Summary{Verb: "Pay ₹5,000 to Acme Ltd", Risk: "payment", Fields: h.fields}, nil
+		return gate.Summary{Message: "Pay ₹5,000 to Acme Ltd", Risk: "payment", Fields: h.fields}, nil
 	}
 	mux.Handle("POST /pay", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay}, Summarize: sum})(
 		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { h.ran++; w.WriteHeader(200) })))

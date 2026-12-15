@@ -89,7 +89,7 @@ type action struct {
 	Query       string            `json:"query"`
 	ContentType string            `json:"content_type"`
 	Risk        string            `json:"risk"`
-	Verb        string            `json:"verb"`
+	Message     string            `json:"message"`
 	Fields      map[string]string `json:"fields"`
 	Digest      string            `json:"digest"`
 }
@@ -119,7 +119,7 @@ func (p *Policy) Evaluate(ctx context.Context, in gate.PolicyInput) (gate.Policy
 	}{input{
 		Phase: pdp.Phase(in), Subject: a.Subject,
 		Action: action{Method: a.Method, Host: a.Host, Path: a.Path, Query: a.Query, ContentType: a.ContentType,
-			Risk: a.Summary.Risk, Verb: a.Summary.Verb, Fields: fields,
+			Risk: a.Summary.Risk, Message: a.Summary.Message, Fields: fields,
 			Digest: base64.RawURLEncoding.EncodeToString(in.ActionDigest)},
 		Baseline: baseline{Tier: int(in.Baseline.Tier), VerifiedSeparation: in.Baseline.VerifiedSeparation},
 		Approval: pdp.ApprovalOf(in.Approval),

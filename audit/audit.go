@@ -18,6 +18,7 @@ const (
 	Approved   = "wetsign.approved"   // an approver reported an approval that met the requirement
 	Rejected   = "wetsign.rejected"   // an approval attempt was refused (wrong signature, weak tier, denied by the human)
 	Released   = "wetsign.released"   // the stored action was released for execution; carries the signed receipt
+	Passed     = "wetsign.passed"     // a request on an ask-when-suspected route looked ordinary and ran without asking; carries the score
 	Refused    = "wetsign.refused"    // a retry was refused (unknown, used or expired token, changed action, outage)
 	Cancelled  = "wetsign.cancelled"
 	Enrolled   = "wetsign.enrolled" // a credential was added to the built-in approver
@@ -35,12 +36,14 @@ type Event struct {
 	Path     string    `json:"path,omitempty"`
 	// ActionDigest is the base64url action digest: it joins every event of one action.
 	ActionDigest string `json:"action_digest,omitempty"`
-	Verb         string `json:"verb,omitempty"`
+	Message      string `json:"message,omitempty"`
 	Approver     string `json:"approver,omitempty"`
 	Tier         int    `json:"tier,omitempty"`
 	Required     int    `json:"required_tier,omitempty"`
 	Reason       string `json:"reason,omitempty"`
-	ReceiptID    string `json:"receipt_id,omitempty"`
+	// Score is the automation score of a request on an ask-when-suspected route, from 0 to 100.
+	Score     *int   `json:"score,omitempty"`
+	ReceiptID string `json:"receipt_id,omitempty"`
 	// Receipt is the compact signed receipt, on a Released event.
 	Receipt string `json:"receipt,omitempty"`
 	// Credential names the built-in approver's credential on enrolment events (its ID, never key material).

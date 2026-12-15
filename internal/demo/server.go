@@ -20,13 +20,14 @@ import (
 //go:embed templates/*.html static/*
 var files embed.FS
 
-// SiteName is the requester shown in every approval.
-const SiteName = "Seva demo portal"
+// SiteName is the requester shown in every approval: Driftwood, a pretend project-settings product, the same one
+// the Node and React example uses.
+const SiteName = "Driftwood"
 
 // csp keeps every page free of inline script and style: page code lives in static files.
 const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
-// Server is the portal.
+// Server is the demo site.
 type Server struct {
 	origin    string
 	secure    bool
@@ -44,10 +45,11 @@ type Server struct {
 	accounts map[string]*account
 }
 
-// account is what the portal remembers about one person, in memory only.
+// account is what the demo remembers about one person, in memory only.
 type account struct {
-	log  []logEntry
-	last *receiptView
+	log      []logEntry
+	last     *receiptView
+	projects []string // the IDs of the projects still there, in the order of the fixed list
 }
 
 type logEntry struct {
@@ -55,7 +57,7 @@ type logEntry struct {
 	Text string    `json:"text"`
 }
 
-// New builds the portal and its gate.
+// New builds the demo site and its gate.
 func New(opts Options) (*Server, error) {
 	origin, rpID, err := parseOrigin(opts.Origin)
 	if err != nil {
@@ -110,14 +112,14 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /api/state", s.state)
 	mux.Handle("GET /static/", s.static)
-	mux.Handle("POST /api/pay", s.gate.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierFriction}, Summarize: s.summarizePay})(http.HandlerFunc(s.pay)))
-	mux.Handle("POST /api/filing", s.gate.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay}, Summarize: s.summarizeFiling})(http.HandlerFunc(s.filing)))
-	mux.Handle("POST /api/delete-account", s.gate.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresence, VerifiedSeparation: true}, Summarize: s.summarizeDelete})(http.HandlerFunc(s.deleteAccount)))
+	mux.Handle("POST /api/projects/delete", s.gate.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierFriction}, Summarize: s.summarizeDeleteProject})(http.HandlerFunc(s.deleteProject)))
+	mux.Handle("POST /api/admins", s.gate.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay}, Summarize: s.summarizeAddAdmin})(http.HandlerFunc(s.addAdmin)))
+	mux.Handle("POST /api/transfer-ownership", s.gate.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresence, VerifiedSeparation: true}, Summarize: s.summarizeTransfer})(http.HandlerFunc(s.transferOwnership)))
 	s.mux = mux
 }
 
 // ServeHTTP sends the gate's own endpoints to the gate and everything else, with the page security headers, to
-// the portal.
+// the demo site.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.gate.Owns(r) {
 		s.gate.Handler().ServeHTTP(w, r)
@@ -132,7 +134,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-// identity tells the gate who is signed in, from the portal's own session cookie.
+// identity tells the gate who is signed in, from the demo's own session cookie.
 func (s *Server) identity(r *http.Request) (gate.Identity, error) {
 	sess, err := s.session(r)
 	if err != nil {
@@ -144,10 +146,51 @@ func (s *Server) identity(r *http.Request) (gate.Identity, error) {
 func (s *Server) account(subject string) *account {
 	a := s.accounts[subject]
 	if a == nil {
-		a = &account{}
+		a = &account{projects: allProjects()}
 		s.accounts[subject] = a
 	}
 	return a
+}
+
+func allProjects() []string {
+	ids := make([]string, len(projects))
+	for i, p := range projects {
+		ids[i] = p.ID
+	}
+	return ids
+}
+
+// resetProjects puts every deleted project back. Each sign-in does it, so the demo can be tried again.
+func (s *Server) resetProjects(subject string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.account(subject).projects = allProjects()
+}
+
+// hasProject reports whether a person's list still holds a project.
+func (s *Server) hasProject(subject, id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.account(subject).projects {
+		if p == id {
+			return true
+		}
+	}
+	return false
+}
+
+// removeProject deletes a project from a person's list. It reports false when it was not there.
+func (s *Server) removeProject(subject, id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.account(subject)
+	for i, p := range a.projects {
+		if p == id {
+			a.projects = append(a.projects[:i:i], a.projects[i+1:]...)
+			return true
+		}
+	}
+	return false
 }
 
 // record appends a line to a person's results log and keeps the receipt that explains it.
@@ -162,15 +205,21 @@ func (s *Server) record(subject, text string, rv *receiptView) {
 }
 
 type stateView struct {
-	Log     []logEntry   `json:"log"`
-	Receipt *receiptView `json:"receipt"`
+	Log      []logEntry   `json:"log"`
+	Receipt  *receiptView `json:"receipt"`
+	Projects []project    `json:"projects"`
 }
 
 func (s *Server) snapshot(subject string) stateView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a := s.account(subject)
-	out := stateView{Log: make([]logEntry, 0, len(a.log)), Receipt: a.last}
+	out := stateView{Log: make([]logEntry, 0, len(a.log)), Receipt: a.last, Projects: make([]project, 0, len(a.projects))}
+	for _, id := range a.projects {
+		if p, ok := projectByID(id); ok {
+			out.Projects = append(out.Projects, p)
+		}
+	}
 	// Newest first.
 	for i := len(a.log) - 1; i >= 0; i-- {
 		out.Log = append(out.Log, a.log[i])
@@ -208,6 +257,8 @@ type pageData struct {
 	Again        bool
 	Error        string
 	State        stateView
+	Workspace    string
+	Members      []member
 }
 
 func (s *Server) base(title, active string) pageData {
@@ -237,6 +288,8 @@ func (s *Server) page(name, title string) http.HandlerFunc {
 		d := s.base(title, active)
 		d.User = sess.Subject
 		d.State = s.snapshot(sess.Subject)
+		d.Workspace = workspaceName(sess.Subject)
+		d.Members = members
 		s.render(w, name, http.StatusOK, d)
 	}
 }
@@ -296,6 +349,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSession(w, name, s.now())
+	s.resetProjects(name)
 	http.Redirect(w, r, next, http.StatusSeeOther) //nolint:gosec // G710: next went through localPath, which admits only a same-site relative path
 }
 

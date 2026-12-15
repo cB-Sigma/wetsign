@@ -107,7 +107,7 @@ func subjectHeader(r *http.Request) (Identity, error) {
 }
 
 func summarize(r *http.Request, body []byte) (Summary, error) {
-	return Summary{Verb: "Pay " + string(body), Risk: "payment", Fields: []Field{{Label: "Path", Value: r.URL.Path}}}, nil
+	return Summary{Message: "Pay " + string(body), Risk: "payment", Fields: []Field{{Label: "Path", Value: r.URL.Path}}}, nil
 }
 
 func newHarness(t *testing.T, mut func(*Config), approvers ...Approver) *harness {
@@ -219,7 +219,7 @@ func (h *harness) approve(id, user, approver string) string {
 func TestApprovedActionRunsOnceFromTheStoredCopy(t *testing.T) {
 	h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
 	a := h.challenge("/pay?x=1", "alice", `{"amount":5000}`)
-	if a.Summary.Verb != `Pay {"amount":5000}` || a.Summary.Site != "Test portal" || len(a.Approvers) != 1 {
+	if a.Summary.Message != `Pay {"amount":5000}` || a.Summary.Site != "Test portal" || len(a.Approvers) != 1 {
 		t.Fatalf("view: %+v", a)
 	}
 	if len(h.ran) != 0 {
@@ -645,7 +645,7 @@ func TestRateLimit(t *testing.T) {
 }
 
 func TestActionDigestSeparatesFields(t *testing.T) {
-	base := Action{Method: "POST", Host: "a", Path: "/b", Query: "c", Subject: "s", BodySHA256: make([]byte, 32), Summary: Summary{Verb: "v", Risk: "other"}}
+	base := Action{Method: "POST", Host: "a", Path: "/b", Query: "c", Subject: "s", BodySHA256: make([]byte, 32), Summary: Summary{Message: "v", Risk: "other"}}
 	seen := map[string]string{string(base.Digest()): "base"}
 	variants := map[string]Action{}
 	v := base
@@ -767,5 +767,258 @@ func TestGuardStripsOverridesAndReplaysBoundHeaders(t *testing.T) {
 	})).ServeHTTP(rec, r)
 	if rec.Code != http.StatusForbidden {
 		t.Fatal(rec.Code)
+	}
+}
+
+// evidence builds the header a page would send, after fetching a page token as user.
+func (h *harness) evidence(user string, signals map[string]bool, counts map[string]int) string {
+	h.t.Helper()
+	w := h.do("POST", "/.wetsign/evidence/token", user, "")
+	var out struct{ Token string }
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if w.Code != 200 || out.Token == "" {
+		h.t.Fatalf("page token: %d %s", w.Code, w.Body)
+	}
+	raw, _ := json.Marshal(Evidence{V: 1, Token: out.Token, Signals: signals, Counts: counts})
+	return b64.EncodeToString(raw)
+}
+
+func suspectedHarness(t *testing.T) *harness {
+	h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
+	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			h.ran = append(h.ran, string(b))
+			// Either nobody was asked and there is no receipt, or someone approved and there is one. Never both.
+			rel := Released(r.Context())
+			if rel == nil || rel.Passed == (rel.Receipt != "") || (r.Header.Get(HeaderReceipt) != "") != (rel.Receipt != "") || r.Header.Get(HeaderEvidence) != "" {
+				t.Errorf("handler saw passed=%v receipt=%v evidence header %q", rel != nil && rel.Passed, rel != nil && rel.Receipt != "", r.Header.Get(HeaderEvidence))
+			}
+		})))
+	return h
+}
+
+var human = map[string]int{"pointer_moves": 40, "key_downs": 12}
+
+func TestAskOnlyWhenARequestLooksAutomated(t *testing.T) {
+	h := suspectedHarness(t)
+	// An ordinary-looking request, on a page that has been open a while, runs without asking.
+	ev := h.evidence("alice", nil, human)
+	h.clk.add(5 * time.Second)
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev); w.Code != 200 || len(h.ran) != 1 {
+		t.Fatalf("ordinary request: %d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(h.events.String(), `"event":"wetsign.passed"`) || !strings.Contains(h.events.String(), `"score":0`) {
+		t.Fatalf("no passed event with its score: %s", h.events)
+	}
+	// Everything else is asked. None of these may reach the handler.
+	asked := map[string]func() []string{
+		"no evidence at all": func() []string { return nil },
+		"garbage":            func() []string { return []string{HeaderEvidence, "not-base64!"} },
+		"a made-up token": func() []string {
+			return []string{HeaderEvidence, b64.EncodeToString([]byte(`{"v":1,"token":"forged","counts":{"pointer_moves":9}}`))}
+		},
+		"the same evidence twice": func() []string { return []string{HeaderEvidence, ev} },
+		"another subject's page token": func() []string {
+			e := h.evidence("bob", nil, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+		"a decisive signal": func() []string {
+			e := h.evidence("alice", map[string]bool{"webdriver": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+		"the decoy control was pressed": func() []string {
+			e := h.evidence("alice", map[string]bool{"decoy_pressed": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+		"the trap instruction was followed": func() []string {
+			e := h.evidence("alice", map[string]bool{"trap_instruction": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+		"two partial signals": func() []string {
+			e := h.evidence("alice", map[string]bool{"click_without_pointer": true, "text_without_keys": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+		"sent the instant the page loaded, with no interaction": func() []string {
+			return []string{HeaderEvidence, h.evidence("alice", nil, nil)}
+		},
+		"unknown signals pile up": func() []string {
+			e := h.evidence("alice", map[string]bool{"x1": true, "x2": true, "x3": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+	}
+	for name, hdr := range asked {
+		if w := h.do("POST", "/soft", "alice", `1`, hdr()...); w.Code != http.StatusUnauthorized || len(h.ran) != 1 {
+			t.Errorf("%s: status %d, handler ran %d times", name, w.Code, len(h.ran))
+		}
+	}
+	// Bob presenting Alice's token is asked, and Alice's token is not used up by it.
+	alices := h.evidence("alice", nil, human)
+	h.clk.add(5 * time.Second)
+	if w := h.do("POST", "/soft", "bob", `1`, HeaderEvidence, alices); w.Code != http.StatusUnauthorized {
+		t.Fatalf("bob passed with alice's token: %d", w.Code)
+	}
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, alices); w.Code != 200 {
+		t.Fatalf("alice's token was spent by bob: %d", w.Code)
+	}
+	// One partial signal alone is not enough to bother a person: a password manager fills a field without keys.
+	e := h.evidence("alice", map[string]bool{"text_without_keys": true}, human)
+	h.clk.add(5 * time.Second)
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, e); w.Code != 200 {
+		t.Fatalf("one partial signal was enough to ask: %d", w.Code)
+	}
+	// A suspected request still completes the ordinary way: approve, retry, run once.
+	before := len(h.ran)
+	a := h.challenge("/soft", "alice", `2`)
+	tok := h.approve(a.ID, "alice", "pk")
+	if w := h.do("POST", "/soft", "alice", `2`, HeaderApproval, tok); w.Code != 200 || len(h.ran) != before+1 {
+		t.Fatalf("an approved retry did not run: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestEvidenceNeverWeakensAnAlwaysRoute(t *testing.T) {
+	h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
+	ev := h.evidence("alice", nil, human)
+	h.clk.add(5 * time.Second)
+	if w := h.do("POST", "/pay", "alice", `1`, HeaderEvidence, ev); w.Code != http.StatusUnauthorized || len(h.ran) != 0 {
+		t.Fatalf("perfect evidence let an always-ask route through: %d", w.Code)
+	}
+	// A misspelt setting refuses; it does not fall back to anything.
+	g := h.g
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "http://portal.test/x", strings.NewReader("1"))
+	r.Header.Set("X-User", "alice")
+	g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: "sometimes"})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("handler ran under a misspelt setting")
+	})).ServeHTTP(rec, r)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("misspelt when: %d", rec.Code)
+	}
+}
+
+func TestAPassThatCannotBeRecordedIsAsked(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.Audit = failingSink{audit.Passed} }, &fakeApprover{id: "pk", max: friction})
+	ran := false
+	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true })))
+	ev := h.evidence("alice", nil, human)
+	h.clk.add(5 * time.Second)
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev); w.Code != http.StatusUnauthorized || ran {
+		t.Fatalf("ran unrecorded: %d", w.Code)
+	}
+}
+
+type fakeRisk struct {
+	score int
+	err   error
+	asked int
+	token string
+}
+
+func (f *fakeRisk) Name() string { return "recaptcha" }
+func (f *fakeRisk) Score(_ context.Context, r *http.Request, _ string) (int, []string, error) {
+	f.asked++
+	f.token = r.Header.Get(HeaderCaptcha)
+	return f.score, []string{"score"}, f.err
+}
+
+func TestAnOutsideScoreSourceCanOnlyMakeTheGateAskMore(t *testing.T) {
+	src := &fakeRisk{}
+	h := newHarness(t, func(c *Config) { c.RiskSources = []RiskSource{src} }, &fakeApprover{id: "pk", max: friction})
+	ran := 0
+	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			ran++
+			if r.Header.Get(HeaderCaptcha) != "" {
+				t.Error("the CAPTCHA token reached the handler")
+			}
+		})))
+	send := func() int {
+		ev := h.evidence("alice", nil, human)
+		h.clk.add(5 * time.Second)
+		return h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev, HeaderCaptcha, "provider-token").Code
+	}
+	if code := send(); code != 200 || ran != 1 || src.asked != 1 || src.token != "provider-token" {
+		t.Fatalf("both sources content: %d ran=%d asked=%d token=%q", code, ran, src.asked, src.token)
+	}
+	src.score = 90
+	if code := send(); code != http.StatusUnauthorized || ran != 1 {
+		t.Fatalf("the outside source flagged it and the request still ran: %d", code)
+	}
+	src.score, src.err = 0, errors.New("service down")
+	if code := send(); code != http.StatusUnauthorized || ran != 1 {
+		t.Fatalf("an unreachable score source let the request through: %d", code)
+	}
+	// A good outside score does not excuse bad page evidence.
+	src.err = nil
+	if w := h.do("POST", "/soft", "alice", `1`); w.Code != http.StatusUnauthorized || ran != 1 {
+		t.Fatalf("no page evidence, good outside score: %d", w.Code)
+	}
+	// With the built-in evidence switched off and no source at all, everything is asked.
+	h2 := newHarness(t, func(c *Config) { c.NoBuiltinEvidence = true }, &fakeApprover{id: "pk", max: friction})
+	h2.srv.(*http.ServeMux).Handle("POST /soft", h2.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("ran with no score source") })))
+	if w := h2.do("POST", "/soft", "alice", `1`); w.Code != http.StatusUnauthorized {
+		t.Fatalf("no score source at all: %d", w.Code)
+	}
+}
+
+func TestARequestThatNamesItselfAnAgentIsAsked(t *testing.T) {
+	for name, hdr := range map[string][2]string{
+		"user agent":      {"User-Agent", "Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)"},
+		"signature agent": {"Signature-Agent", `"https://chatgpt.com"`},
+	} {
+		h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
+		ran := 0
+		h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+			http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
+		ev := h.evidence("alice", nil, human)
+		h.clk.add(5 * time.Second)
+		if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev, hdr[0], hdr[1]); w.Code != http.StatusUnauthorized || ran != 0 {
+			t.Fatalf("%s: clean evidence but a self-declared agent ran: %d", name, w.Code)
+		}
+	}
+}
+
+func TestTheScoreThatMadeTheGateAskIsKeptForTheApplicationAndTheAudit(t *testing.T) {
+	h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
+	var got *Release
+	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = Released(r.Context()) })))
+	ev := h.evidence("alice", map[string]bool{"decoy_pressed": true}, human)
+	h.clk.add(5 * time.Second)
+	w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("a pressed decoy was not asked: %d", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "decoy") || strings.Contains(w.Body.String(), "score") {
+		t.Fatalf("the page was told why it was asked: %s", w.Body)
+	}
+	var seen bool
+	for _, line := range strings.Split(strings.TrimSpace(h.events.String()), "\n") {
+		var e audit.Event
+		if json.Unmarshal([]byte(line), &e) == nil && e.Event == audit.Challenged {
+			seen = e.Score != nil && *e.Score == 100 && strings.Contains(e.Reason, "decoy_pressed")
+		}
+	}
+	if !seen {
+		t.Fatalf("the challenged record does not carry the score and the reason: %s", h.events)
+	}
+	var cb challengeBody
+	if err := json.Unmarshal(w.Body.Bytes(), &cb); err != nil {
+		t.Fatal(err)
+	}
+	token := h.approve(cb.Wetsign.Approval.ID, "alice", "pk")
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderApproval, token); w.Code != 200 {
+		t.Fatalf("approved retry: %d %s", w.Code, w.Body)
+	}
+	if got == nil || got.Passed || got.Score != 100 || len(got.Reasons) != 1 || got.Reasons[0] != "decoy_pressed" {
+		t.Fatalf("the application was not told why the person was asked: %+v", got)
 	}
 }

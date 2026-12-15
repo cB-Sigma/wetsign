@@ -70,6 +70,57 @@ jobs:
       - name: gate/assets/wetsign.js matches web/
         run: make check-assets
 
+  node:
+    name: Node module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: sdk/node/package-lock.json
+      # The tests start the real wetsign program.
+      - name: Build wetsign
+        run: make build
+      - name: Dependencies
+        run: cd sdk/node && npm ci
+      - name: Build
+        run: cd sdk/node && npm run build
+      - name: Lint
+        run: cd sdk/node && npm run lint
+      - name: Type-check
+        run: cd sdk/node && npm run typecheck
+      - name: Test
+        run: cd sdk/node && npm test
+
+  react:
+    name: React module
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: sdk/react/package-lock.json
+      # The React module is built against the browser package in web/.
+      - name: Browser package
+        run: cd web && npm ci && npm run build
+      - name: Dependencies
+        run: cd sdk/react && npm ci
+      - name: Build
+        run: cd sdk/react && npm run build
+      - name: Lint
+        run: cd sdk/react && npm run lint
+      - name: Type-check
+        run: cd sdk/react && npm run typecheck
+      - name: Test on React 19 and React 18
+        run: cd sdk/react && npm run test:all
+
   e2e:
     name: End to end (Chromium)
     runs-on: ubuntu-latest

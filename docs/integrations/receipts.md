@@ -12,10 +12,10 @@ A JWS in compact serialisation, `typ` `wetsign-receipt+jws`, signed with EdDSA (
 {
   "jti": "receipt id", "iss": "Example portal", "iat": 1797346900, "sub": "alice",
   "action": {
-    "method": "POST", "host": "portal.example", "path": "/api/pay", "query": "",
+    "method": "POST", "host": "portal.example", "path": "/api/projects/delete", "query": "",
     "content_type": "application/x-www-form-urlencoded", "content_encoding": "",
-    "content_digest": "sha-256=:...:", "content_length": 28,
-    "summary": {"verb": "Pay ₹5,000 to Acme Ltd", "risk": "payment", "site": "Example portal", "fields": [...]},
+    "content_digest": "sha-256=:...:", "content_length": 14,
+    "summary": {"message": "Delete project Harbor permanently", "risk": "delete", "site": "Example portal", "fields": [...]},
     "digest": "base64url action digest", "digest_alg": "wetsign-action-v1"
   },
   "challenge": {"id": "approval id", "nonce": "base64url", "value": "base64url", "alg": "wetsign-challenge-v1"},

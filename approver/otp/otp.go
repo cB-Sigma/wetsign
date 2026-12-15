@@ -80,13 +80,13 @@ var maxGrade = gate.Grade{Tier: gate.TierFriction, Binding: gate.Asserted, Separ
 // Context is the HMAC domain label of the code.
 const Context = "wetsign-otp-v1\x00"
 
-// DefaultTemplate is the message text. {code} and {verb} are required; {site} and {ref} are optional.
-const DefaultTemplate = "{site}: code {code} to {verb}. Never share it. Ref {ref}"
+// DefaultTemplate is the message text. {code} and {message} are required; {site} and {ref} are optional.
+const DefaultTemplate = "{site}: code {code} to {message}. Never share it. Ref {ref}"
 
 const (
 	maxMessage  = 160 // one GSM-7 SMS
 	maxSite     = 30
-	minVerbRoom = 20 // the template must leave at least this much room for the verb
+	minVerbRoom = 20 // the template must leave at least this much room for the message
 	resendAfter = 30 * time.Second
 	ellipsis    = "..."
 )
@@ -122,7 +122,7 @@ type Config struct {
 	// MaxTries is how many codes may be typed for one approval: 1 to 10. Default 3. Keep it at or below the gate's
 	// MaxAttempts.
 	MaxTries int
-	// Template of the message. Default DefaultTemplate. It must contain {code} and {verb} once each, may contain
+	// Template of the message. Default DefaultTemplate. It must contain {code} and {message} once each, may contain
 	// {site} and {ref} once each, and may otherwise use only characters of the GSM-7 basic set.
 	Template string
 	// SendTimeout bounds one send. Default 10 seconds.
@@ -269,7 +269,7 @@ func (a *Approver) Start(ctx context.Context, s *gate.Session) (any, error) {
 		return nil, err
 	}
 	ref := Ref(s.Challenge)
-	text, err := render(a.cfg.Template, s.Action.Summary.Site, s.Action.Summary.Verb, Code(secret, s.Challenge, a.cfg.Digits), ref)
+	text, err := render(a.cfg.Template, s.Action.Summary.Site, s.Action.Summary.Message, Code(secret, s.Challenge, a.cfg.Digits), ref)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +384,7 @@ func gsmSafe(r rune) bool {
 }
 
 // sanitize turns text into GSM-7-safe characters: the rupee sign becomes "Rs ", whitespace collapses, and any
-// other character becomes "?" (a non-Latin verb is not readable in this message: see the package doc).
+// other character becomes "?" (a non-Latin message is not readable in this message: see the package doc).
 func sanitize(s string) string {
 	var b strings.Builder
 	space := false
@@ -427,7 +427,7 @@ func shorten(s string, n int) string {
 }
 
 func checkTemplate(t string, digits int) error {
-	for _, p := range []string{"{code}", "{verb}"} {
+	for _, p := range []string{"{code}", "{message}"} {
 		if strings.Count(t, p) != 1 {
 			return fmt.Errorf("wetsign otp: Template must contain %s exactly once", p)
 		}
@@ -437,13 +437,13 @@ func checkTemplate(t string, digits int) error {
 			return fmt.Errorf("wetsign otp: Template may contain %s at most once", p)
 		}
 	}
-	rest := strings.NewReplacer("{code}", "", "{verb}", "", "{site}", "", "{ref}", "").Replace(t)
+	rest := strings.NewReplacer("{code}", "", "{message}", "", "{site}", "", "{ref}", "").Replace(t)
 	for _, r := range rest {
 		if !gsmSafe(r) {
 			return fmt.Errorf("wetsign otp: Template character %q is not in the safe GSM-7 set", r)
 		}
 	}
-	// With the longest site and an empty verb the message must leave room for the verb.
+	// With the longest site and an empty message the message must leave room for the message.
 	fixed := len(rest) + digits
 	if strings.Contains(t, "{site}") {
 		fixed += maxSite
@@ -457,22 +457,22 @@ func checkTemplate(t string, digits int) error {
 	return nil
 }
 
-// render fills the template. The code and the reference are never cut; the site is bounded, and the verb takes
+// render fills the template. The code and the reference are never cut; the site is bounded, and the message takes
 // whatever room is left, shortened with "..." when it does not fit.
-func render(t, site, verb, code, ref string) (string, error) {
+func render(t, site, message, code, ref string) (string, error) {
 	site = shorten(sanitize(site), maxSite)
 	if site == "" {
 		site = "wetsign"
 	}
-	verb = sanitize(verb)
+	message = sanitize(message)
 	fill := func(v string) string {
-		return strings.NewReplacer("{site}", site, "{code}", code, "{ref}", ref, "{verb}", v).Replace(t)
+		return strings.NewReplacer("{site}", site, "{code}", code, "{ref}", ref, "{message}", v).Replace(t)
 	}
 	room := maxMessage - len(fill(""))
 	if room < 1 {
 		return "", errors.New("otp: the message does not fit")
 	}
-	out := fill(shorten(verb, room))
+	out := fill(shorten(message, room))
 	if len(out) > maxMessage || !strings.Contains(out, code) {
 		return "", errors.New("otp: the message does not fit")
 	}

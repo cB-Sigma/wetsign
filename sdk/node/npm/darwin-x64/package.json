@@ -1,0 +1,24 @@
+{
+  "name": "@cb-sigma/wetsign-darwin-x64",
+  "version": "0.0.0",
+  "description": "The wetsign program for macOS (x64), used by @cb-sigma/wetsign-node.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cB-Sigma/wetsign.git",
+    "directory": "sdk/node/npm/darwin-x64"
+  },
+  "homepage": "https://github.com/cB-Sigma/wetsign/tree/main/sdk/node#readme",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "preferUnplugged": true
+}

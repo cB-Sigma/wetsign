@@ -1,0 +1,77 @@
+{
+  "name": "@cb-sigma/wetsign-react",
+  "version": "0.1.0",
+  "description": "React hooks and components for wetsign: a person approves an important action before your server runs it.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cB-Sigma/wetsign.git",
+    "directory": "sdk/react"
+  },
+  "homepage": "https://github.com/cB-Sigma/wetsign/tree/main/sdk/react#readme",
+  "bugs": "https://github.com/cB-Sigma/wetsign/issues",
+  "keywords": [
+    "approval",
+    "passkey",
+    "security-key",
+    "react",
+    "hooks"
+  ],
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup && node scripts/fix-dts.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:react18": "node scripts/test-react18.mjs",
+    "test:all": "npm test && npm run test:react18",
+    "prepublishOnly": "npm run build && npm run lint && npm run typecheck && npm run test:all"
+  },
+  "dependencies": {
+    "@cb-sigma/wetsign": "^0.1.0"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@cb-sigma/wetsign": "file:../../web",
+    "@eslint/js": "10.0.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "happy-dom": "21.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

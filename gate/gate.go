@@ -75,6 +75,15 @@ type Config struct {
 	MaxPerMinute int
 	// MaxAttempts bounds failed approval attempts per challenge. Default 5.
 	MaxAttempts int
+	// Scorer turns a request's evidence into a score for routes that ask only when a request looks automated.
+	// Defaults to DefaultScorer.
+	Scorer Scorer
+	// RiskSources are scores from systems the adopter already runs (reCAPTCHA, Turnstile, hCaptcha). Each is
+	// asked for every request on an ask-when-suspected route; the highest score stands.
+	RiskSources []RiskSource
+	// NoBuiltinEvidence switches the gate's own page evidence off, leaving the decision to RiskSources. With
+	// neither, every request on an ask-when-suspected route is asked.
+	NoBuiltinEvidence bool
 	// HopKey is the gate's key for RFC 9421 signatures on its server-to-server hops. When set, its public half is
 	// served at the keys endpoint with use "hop".
 	HopKey *httpsig.Key
@@ -86,15 +95,16 @@ type Config struct {
 
 // Gate is the verifier. Create one with New and wrap routes with Guard.
 type Gate struct {
-	cfg       Config
-	approvers map[string]Approver
-	order     []string
-	store     Store
-	key       receipt.Key
-	audit     audit.Sink
-	now       func() time.Time
-	limiter   *limiter
-	mux       *http.ServeMux
+	cfg          Config
+	approvers    map[string]Approver
+	order        []string
+	store        Store
+	key          receipt.Key
+	audit        audit.Sink
+	now          func() time.Time
+	limiter      *limiter
+	tokenLimiter *limiter
+	mux          *http.ServeMux
 }
 
 // New builds a gate. It does not fail over missing optional integrations; a gate with no approver simply
@@ -154,6 +164,8 @@ func New(cfg Config) (*Gate, error) {
 		g.audit = audit.JSONLines(os.Stdout)
 	}
 	g.limiter = newLimiter(cfg.MaxPerMinute, g.now)
+	// A page takes a token for every protected action, asked or not, so tokens get a wider allowance.
+	g.tokenLimiter = newLimiter(cfg.MaxPerMinute*10, g.now)
 	for _, a := range cfg.Approvers {
 		info := a.Info()
 		if info.ID == "" || strings.ContainsAny(info.ID, "/ ?#") {
@@ -204,28 +216,31 @@ const (
 
 // approval is the stored record.
 type approval struct {
-	ID           string                     `json:"id"`
-	Rev          int                        `json:"rev"`
-	State        string                     `json:"state"`
-	Action       Action                     `json:"action"`
-	ActionDigest []byte                     `json:"action_digest"`
-	Nonce        []byte                     `json:"nonce"`
-	Challenge    []byte                     `json:"challenge"`
-	Body         []byte                     `json:"body,omitempty"`
-	Required     Requirement                `json:"required"`
-	PolicyRef    string                     `json:"policy_ref,omitempty"`
-	CreatedAt    time.Time                  `json:"created_at"`
-	ExpiresAt    time.Time                  `json:"expires_at"`
-	Started      map[string]json.RawMessage `json:"started,omitempty"` // approver ID -> its private state
-	Attempts     int                        `json:"attempts,omitempty"`
-	Starts       int                        `json:"starts,omitempty"`
-	Approver     string                     `json:"approver,omitempty"`
-	Grade        Grade                      `json:"grade"`
-	Evidence     json.RawMessage            `json:"evidence,omitempty"`
-	ApprovedAt   time.Time                  `json:"approved_at"`
-	RedeemBy     time.Time                  `json:"redeem_by"`
-	TokenIssued  bool                       `json:"token_issued,omitempty"`
-	Reason       string                     `json:"reason,omitempty"`
+	ID           string      `json:"id"`
+	Rev          int         `json:"rev"`
+	State        string      `json:"state"`
+	Action       Action      `json:"action"`
+	ActionDigest []byte      `json:"action_digest"`
+	Nonce        []byte      `json:"nonce"`
+	Challenge    []byte      `json:"challenge"`
+	Body         []byte      `json:"body,omitempty"`
+	Required     Requirement `json:"required"`
+	PolicyRef    string      `json:"policy_ref,omitempty"`
+	CreatedAt    time.Time   `json:"created_at"`
+	ExpiresAt    time.Time   `json:"expires_at"`
+	// Asked is the automation score that made an ask-when-suspected route ask. Kept for the audit stream and the
+	// application; never sent to the page.
+	Asked       *Verdict                   `json:"asked,omitempty"`
+	Started     map[string]json.RawMessage `json:"started,omitempty"` // approver ID -> its private state
+	Attempts    int                        `json:"attempts,omitempty"`
+	Starts      int                        `json:"starts,omitempty"`
+	Approver    string                     `json:"approver,omitempty"`
+	Grade       Grade                      `json:"grade"`
+	Evidence    json.RawMessage            `json:"evidence,omitempty"`
+	ApprovedAt  time.Time                  `json:"approved_at"`
+	RedeemBy    time.Time                  `json:"redeem_by"`
+	TokenIssued bool                       `json:"token_issued,omitempty"`
+	Reason      string                     `json:"reason,omitempty"`
 }
 
 func approvalKey(id string) string { return "a:" + id }
@@ -299,7 +314,7 @@ func (g *Gate) event(name string, a *approval) audit.Event {
 	if a != nil {
 		e.Approval, e.Subject = a.ID, a.Action.Subject
 		e.Method, e.Host, e.Path = a.Action.Method, a.Action.Host, a.Action.Path
-		e.ActionDigest, e.Verb = b64.EncodeToString(a.ActionDigest), a.Action.Summary.Verb
+		e.ActionDigest, e.Message = b64.EncodeToString(a.ActionDigest), a.Action.Summary.Message
 		e.Required = int(a.Required.Tier)
 		e.Approver, e.Tier = a.Approver, int(a.Grade.Tier)
 	}
@@ -333,6 +348,10 @@ type Route struct {
 	// Summarize builds the summary from the request and its raw body. It runs on the server for every attempt; a
 	// retry whose summary differs from the stored one is refused.
 	Summarize func(r *http.Request, body []byte) (Summary, error)
+	// When says when a person is asked: WhenAlways (the default) or WhenSuspected.
+	When string
+	// Threshold is the score, from 1 to 100, at or above which a WhenSuspected route asks. Default 50.
+	Threshold int
 	// BindHeaders names request headers that are part of the action: they are stored, hashed, compared on the
 	// retry and set from the stored copy on release. Name every header the handler reads to decide what it acts on.
 	BindHeaders []string
@@ -357,10 +376,14 @@ func (rt Route) valid() bool {
 	if !rt.Require.Tier.Valid() || rt.Summarize == nil || len(rt.BindHeaders) > 16 {
 		return false
 	}
+	// A misspelt setting must not turn "always" into something weaker.
+	if (rt.When != "" && rt.When != WhenAlways && rt.When != WhenSuspected) || rt.Threshold < 0 || rt.Threshold > 100 {
+		return false
+	}
 	seen := map[string]bool{}
 	for _, h := range rt.BindHeaders {
 		l := strings.ToLower(h)
-		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) {
+		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) || l == strings.ToLower(HeaderEvidence) || l == strings.ToLower(HeaderCaptcha) {
 			return false
 		}
 		seen[l] = true
@@ -372,7 +395,7 @@ func (rt Route) valid() bool {
 func (g *Gate) Mode() string { return g.cfg.Mode }
 
 // challenge stores the action and returns the pending approval, or a refusal.
-func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id Identity, body []byte, keepBody bool) (*approval, error) {
+func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id Identity, body []byte, keepBody bool, asked *Verdict) (*approval, error) {
 	if !route.valid() {
 		return nil, refuse(http.StatusForbidden, "misconfigured", "this route has no valid approval requirement")
 	}
@@ -426,7 +449,7 @@ func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id I
 	a := &approval{
 		ID: b64.EncodeToString(rnd[:16]), State: statePending, Action: act, ActionDigest: digest,
 		Nonce: rnd[16:], Challenge: deriveChallenge(rnd[16:], digest), Required: req, PolicyRef: ref,
-		CreatedAt: now, ExpiresAt: now.Add(g.cfg.ChallengeTTL),
+		CreatedAt: now, ExpiresAt: now.Add(g.cfg.ChallengeTTL), Asked: asked,
 	}
 	if keepBody {
 		a.Body = body
@@ -440,7 +463,11 @@ func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id I
 	if err := g.store.Create(ctx, approvalKey(a.ID), raw, a.ExpiresAt.Add(g.cfg.RedeemWindow)); err != nil {
 		return nil, refuse(http.StatusServiceUnavailable, "unavailable", "the approval store is not available")
 	}
-	if err := g.audit.Emit(ctx, g.event(audit.Challenged, a)); err != nil {
+	ev := g.event(audit.Challenged, a)
+	if asked != nil {
+		ev.Score, ev.Reason = &asked.Score, joinReasons(asked.Reasons)
+	}
+	if err := g.audit.Emit(ctx, ev); err != nil {
 		return nil, refuse(http.StatusServiceUnavailable, "unavailable", "the audit sink is not available")
 	}
 	return a, nil

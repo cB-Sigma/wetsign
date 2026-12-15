@@ -87,11 +87,13 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started:
+      - Node and React: getting-started/node-react.md
       - Quick start: getting-started/quickstart.md
       - Install: getting-started/install.md
   - How it works:
       - Overview: how-it-works/overview.md
       - Tiers: how-it-works/tiers.md
+      - When to ask: how-it-works/when-to-ask.md
       - Deployment modes: how-it-works/deployment-modes.md
   - Approvers:
       - Built-in: approvers/builtin.md
@@ -106,6 +108,7 @@ nav:
       - Policy: integrations/policy.md
       - AuthZEN context: policy/authzen-context.md
       - Proxies: integrations/proxies.md
+      - CAPTCHA scores: integrations/captcha-scores.md
   - Security:
       - Threat model: security/threat-model.md
       - Security model: security/security-model.md

@@ -31,7 +31,7 @@ export async function readChallenge(res: Response): Promise<Challenge | null> {
   const ws = p.wetsign as Partial<Challenge> | undefined;
   const a = ws?.approval;
   if (!ws || !a || typeof a !== 'object' || typeof a.id !== 'string' || a.id === '') return null;
-  if (!a.summary || typeof a.summary.verb !== 'string') return null;
+  if (!a.summary || typeof a.summary.message !== 'string') return null;
   return {
     version: String(ws.version ?? ''),
     code: String(ws.code ?? ''),

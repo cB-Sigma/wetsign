@@ -23,12 +23,14 @@
   "exports": {
     ".": {
       "types": "./dist/wetsign.d.ts",
-      "import": "./dist/wetsign.js"
+      "import": "./dist/wetsign.js",
+      "default": "./dist/wetsign.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "sideEffects": true,
   "engines": {
@@ -38,7 +40,8 @@
     "build": "node build.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "node test/browser/evidence.cjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

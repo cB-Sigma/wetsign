@@ -58,6 +58,26 @@ nothing else can reach the gate.
   logs, and removes it from the address bar. The gate stores only the token's hash. The phone endpoints accept
   the token and nothing else, and return the action's summary from the server's stored copy.
 
+## Asking only when it looks automated
+
+Routes with `when: suspected` (`gate.WhenSuspected`) are the one place the gate lets a request through without an
+approval. It is opt-in per route, and the rest of this page is unchanged for every other route.
+
+| What | Where | How |
+|---|---|---|
+| A misspelt setting does not weaken a route | `gate/gate.go` `Route.valid`; `internal/config` | Any `when` other than `always` or `suspected`, or a threshold outside 0 to 100, refuses the route (and stops the server at start, from YAML). |
+| Only requests without a retry token are scored | `gate/api.go` `Check` | A retry is redeemed exactly as on any route. |
+| The page token is spent once, by its owner | `gate/evidence.go` `judge` | The subject is compared before `Store.Take`; another subject's token is not consumed and scores 100. |
+| Failure scores 100 | `gate/evidence.go` `judge`, `passes` | No header, a bad header, a bad token, a store error, a CAPTCHA source error, or no source at all. The highest score of all sources stands. |
+| Nothing passes unrecorded | `gate/evidence.go` `passes` | The `wetsign.passed` event, with the score, is written first; if the audit sink refuses it, the person is asked. |
+| A pass is not mistaken for an approval | `gate/api.go` `Release.Passed`; `proxy/proxy.go` | No receipt; in proxy mode, no `wetsign-release` signature. |
+| The page's headers stay with the gate | `gate/api.go` `Release.Request`; `proxy/routes.go` `reserved`; `gate/gate.go` `Route.valid` | `Wetsign-Evidence` and `Wetsign-Captcha` are removed before the application and cannot be bound. In authorizer mode the proxy must remove them. |
+
+What this adds, and what it cannot do, is in the
+[threat model](threat-model.md#asking-only-when-a-request-looks-automated). In short: the signs are hints, not
+proof; evidence can be made up by anything that runs its own code in the page; and choosing `when: suspected`
+accepts that an automated request may run without approval.
+
 ## Keys
 
 | Key | Default | Alternative | Used for |
@@ -70,8 +90,9 @@ as SHA-256 hashes.
 
 ## What is logged
 
-The audit stream carries one JSON object per event: who, which action (method, host, path, digest, verb), which
-approver, which tier, why something was refused, and on release the signed receipt. It never carries a retry
+The audit stream carries one JSON object per event: who, which action (method, host, path, digest, message), which
+approver, which tier, why something was refused, on release the signed receipt, and on a request let through
+without asking (`wetsign.passed`) its score and reasons. It never carries a retry
 token, a phone token, a secret or a request body.
 
 ## Reporting

@@ -10,9 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -23,7 +21,52 @@ import (
 // The three gated actions. Each summary is built here, on the server, from the request body the gate stores: the
 // page never supplies the words a person approves.
 
-const maxAmount = 10_000_000 // ₹1 crore
+// project is one of the pretend projects every person starts with.
+type project struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Updated string `json:"updated"`
+}
+
+// projects is the fixed list every person starts with, and gets back on each sign-in.
+var projects = []project{
+	{ID: "atlas", Name: "Atlas", Updated: "2 hours ago"},
+	{ID: "harbor", Name: "Harbor", Updated: "yesterday"},
+	{ID: "juniper", Name: "Juniper", Updated: "last week"},
+}
+
+func projectByID(id string) (project, bool) {
+	for _, p := range projects {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return project{}, false
+}
+
+// member is another person in the signed-in person's workspace.
+type member struct {
+	ID    string
+	Name  string
+	Email string
+}
+
+var members = []member{
+	{ID: "ben", Name: "Ben", Email: "ben@driftwood.example"},
+	{ID: "carmen", Name: "Carmen", Email: "carmen@driftwood.example"},
+}
+
+func memberByID(id string) (member, bool) {
+	for _, m := range members {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return member{}, false
+}
+
+// workspaceName is the name of the workspace the signed-in person owns.
+func workspaceName(subject string) string { return subject + "'s workspace" }
 
 func mediaType(r *http.Request) string {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -31,22 +74,6 @@ func mediaType(r *http.Request) string {
 		return ""
 	}
 	return mt
-}
-
-// rupees formats whole rupees with Indian digit grouping: ₹5,000, ₹1,00,000.
-func rupees(n int64) string {
-	s := strconv.FormatInt(n, 10)
-	if len(s) <= 3 {
-		return "₹" + s
-	}
-	head, tail := s[:len(s)-3], s[len(s)-3:]
-	var groups []string
-	for len(head) > 2 {
-		groups = append([]string{head[len(head)-2:]}, groups...)
-		head = head[:len(head)-2]
-	}
-	groups = append([]string{head}, groups...)
-	return "₹" + strings.Join(groups, ",") + "," + tail
 }
 
 // plainText accepts short, printable, single-line text.
@@ -62,6 +89,12 @@ func plainText(s string, limit int) (string, bool) {
 	}
 	return s, true
 }
+
+// emailShape accepts a plain address: printable ASCII only, one "@", a dotted domain. It is a shape check for the
+// demo, not a full address grammar.
+var emailShape = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})+$`)
+
+const maxEmail = 100
 
 // formValues parses an urlencoded body that may only hold the named fields, each at most once.
 func formValues(r *http.Request, body []byte, allowed ...string) (url.Values, error) {
@@ -84,111 +117,126 @@ func formValues(r *http.Request, body []byte, allowed ...string) (url.Values, er
 	return vals, nil
 }
 
-type payment struct {
-	Payee  string
-	Amount int64
-}
-
-func parsePayment(r *http.Request, body []byte) (payment, error) {
-	vals, err := formValues(r, body, "payee", "amount")
+// parseDeleteProject reads a form body naming one project of the signed-in person's list.
+func (s *Server) parseDeleteProject(r *http.Request, body []byte) (project, error) {
+	vals, err := formValues(r, body, "project")
 	if err != nil {
-		return payment{}, err
+		return project{}, err
 	}
-	payee, ok := plainText(vals.Get("payee"), 60)
+	id, ok := plainText(vals.Get("project"), 40)
 	if !ok {
-		return payment{}, errors.New("the payee must be 1 to 60 printable characters")
+		return project{}, errors.New("name a project")
 	}
-	amount, err := strconv.ParseInt(strings.TrimSpace(vals.Get("amount")), 10, 64)
-	if err != nil || amount < 1 || amount > maxAmount {
-		return payment{}, errors.New("the amount must be a whole number of rupees from 1 to 1,00,00,000")
+	p, ok := projectByID(id)
+	if !ok {
+		return project{}, errors.New("there is no such project")
 	}
-	return payment{Payee: payee, Amount: amount}, nil
+	who, err := s.identity(r)
+	if err != nil {
+		return project{}, err
+	}
+	if !s.hasProject(who.Subject, p.ID) {
+		return project{}, errors.New("that project was already deleted")
+	}
+	return p, nil
 }
 
-func (s *Server) summarizePay(r *http.Request, body []byte) (gate.Summary, error) {
-	p, err := parsePayment(r, body)
+func (s *Server) summarizeDeleteProject(r *http.Request, body []byte) (gate.Summary, error) {
+	p, err := s.parseDeleteProject(r, body)
 	if err != nil {
 		return gate.Summary{}, err
 	}
 	return gate.Summary{
-		Verb: "Pay " + rupees(p.Amount) + " to " + p.Payee, Risk: "payment", Site: SiteName,
-		Fields: []gate.Field{{Label: "Payee", Value: p.Payee}, {Label: "Amount", Value: rupees(p.Amount)}},
+		Message: "Delete project " + p.Name + " permanently", Risk: "delete", Site: SiteName,
+		Fields: []gate.Field{{Label: "Project", Value: p.Name}, {Label: "Effect", Value: "The project and everything in it is removed; this cannot be undone"}},
 	}, nil
 }
 
-var (
-	filingForms  = map[string]string{"GSTR-1": "Outward supplies", "GSTR-3B": "Monthly summary return", "ITR-1": "Income tax return"}
-	periodFormat = regexp.MustCompile(`^(20[0-9]{2})-(0[1-9]|1[0-2])$`)
-)
-
-type filing struct {
-	Form   string      `json:"form"`
-	Period string      `json:"period"`
-	Tax    json.Number `json:"tax"`
+type newAdmin struct {
+	Email   string `json:"email"`
+	Project string `json:"project"`
 }
 
-func parseFiling(r *http.Request, body []byte) (filing, int64, error) {
+// parseAddAdmin reads a JSON body: exactly one object with an email address and a project of the signed-in person's
+// list, and nothing else.
+func (s *Server) parseAddAdmin(r *http.Request, body []byte) (newAdmin, project, error) {
 	if mediaType(r) != "application/json" {
-		return filing{}, 0, errors.New("expected a JSON body")
+		return newAdmin{}, project{}, errors.New("expected a JSON body")
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	var f filing
-	if err := dec.Decode(&f); err != nil {
-		return filing{}, 0, err
+	var a newAdmin
+	if err := dec.Decode(&a); err != nil {
+		return newAdmin{}, project{}, err
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return filing{}, 0, errors.New("one JSON object expected")
+		return newAdmin{}, project{}, errors.New("one JSON object expected")
 	}
-	if _, ok := filingForms[f.Form]; !ok {
-		return filing{}, 0, errors.New("unknown form")
+	if len(a.Email) > maxEmail || !emailShape.MatchString(a.Email) {
+		return newAdmin{}, project{}, errors.New("enter an email address such as sam@example.com")
 	}
-	if !periodFormat.MatchString(f.Period) {
-		return filing{}, 0, errors.New("the period must look like 2026-11")
+	p, ok := projectByID(a.Project)
+	if !ok {
+		return newAdmin{}, project{}, errors.New("there is no such project")
 	}
-	tax, err := strconv.ParseInt(f.Tax.String(), 10, 64)
-	if err != nil || tax < 0 || tax > maxAmount {
-		return filing{}, 0, errors.New("the tax must be a whole number of rupees")
-	}
-	return f, tax, nil
-}
-
-func periodWords(p string) string {
-	t, err := time.Parse("2006-01", p)
+	who, err := s.identity(r)
 	if err != nil {
-		return p
+		return newAdmin{}, project{}, err
 	}
-	return t.Format("January 2006")
+	if !s.hasProject(who.Subject, p.ID) {
+		return newAdmin{}, project{}, errors.New("that project was deleted")
+	}
+	return a, p, nil
 }
 
-func (s *Server) summarizeFiling(r *http.Request, body []byte) (gate.Summary, error) {
-	f, tax, err := parseFiling(r, body)
+func (s *Server) summarizeAddAdmin(r *http.Request, body []byte) (gate.Summary, error) {
+	a, p, err := s.parseAddAdmin(r, body)
 	if err != nil {
 		return gate.Summary{}, err
 	}
 	return gate.Summary{
-		Verb: "Submit " + f.Form + " for " + f.Period, Risk: "submit", Site: SiteName,
+		Message: "Add " + a.Email + " as an admin of " + p.Name, Risk: "change", Site: SiteName,
 		Fields: []gate.Field{
-			{Label: "Form", Value: f.Form + " (" + filingForms[f.Form] + ")"},
-			{Label: "Period", Value: periodWords(f.Period)},
-			{Label: "Tax payable", Value: rupees(tax)},
+			{Label: "Email", Value: a.Email},
+			{Label: "Project", Value: p.Name},
+			{Label: "Role", Value: "Admin: can change settings, add people and delete the project"},
 		},
 	}, nil
 }
 
-func (s *Server) summarizeDelete(r *http.Request, body []byte) (gate.Summary, error) {
-	if len(bytes.TrimSpace(body)) > 0 {
-		if _, err := formValues(r, body); err != nil {
-			return gate.Summary{}, err
-		}
+// parseTransfer reads a form body naming one member of the workspace.
+func (s *Server) parseTransfer(r *http.Request, body []byte) (member, string, error) {
+	vals, err := formValues(r, body, "member")
+	if err != nil {
+		return member{}, "", err
 	}
-	id, err := s.identity(r)
+	id, ok := plainText(vals.Get("member"), 40)
+	if !ok {
+		return member{}, "", errors.New("name a member")
+	}
+	m, ok := memberByID(id)
+	if !ok {
+		return member{}, "", errors.New("there is no such member")
+	}
+	who, err := s.identity(r)
+	if err != nil {
+		return member{}, "", err
+	}
+	return m, who.Subject, nil
+}
+
+func (s *Server) summarizeTransfer(r *http.Request, body []byte) (gate.Summary, error) {
+	m, subject, err := s.parseTransfer(r, body)
 	if err != nil {
 		return gate.Summary{}, err
 	}
 	return gate.Summary{
-		Verb: "Delete account permanently", Risk: "delete", Site: SiteName,
-		Fields: []gate.Field{{Label: "Account", Value: id.Subject}, {Label: "Effect", Value: "All records removed; cannot be undone"}},
+		Message: "Transfer ownership of " + workspaceName(subject) + " to " + m.Name, Risk: "change", Site: SiteName,
+		Fields: []gate.Field{
+			{Label: "Workspace", Value: workspaceName(subject)},
+			{Label: "New owner", Value: m.Name + " (" + m.Email + ")"},
+			{Label: "Effect", Value: m.Name + " controls the workspace, including who else can use it"},
+		},
 	}, nil
 }
 
@@ -221,64 +269,81 @@ func (s *Server) released(w http.ResponseWriter, r *http.Request) (*receiptView,
 }
 
 func (s *Server) done(w http.ResponseWriter, subject, what string, rv *receiptView) {
-	text := what + " — approved with " + rv.ApproverWords + ", tier " + strconv.Itoa(rv.Tier)
+	text := what + " — approved with " + rv.ApproverWords
 	s.record(subject, text, rv)
 	writeJSON(w, http.StatusOK, map[string]any{"message": text, "receipt": rv})
 }
 
-func (s *Server) pay(w http.ResponseWriter, r *http.Request) {
+// readReleased reads the body of a released request, or writes an error.
+func readReleased(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unreadable body"})
+		return nil, false
+	}
+	return body, true
+}
+
+func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	rv, subject, ok := s.released(w, r)
 	if !ok {
 		return
 	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unreadable body"})
+	body, ok := readReleased(w, r)
+	if !ok {
 		return
 	}
-	p, err := parsePayment(r, body)
+	p, err := s.parseDeleteProject(r, body)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	s.done(w, subject, "Paid "+rupees(p.Amount)+" to "+p.Payee, rv)
+	if !s.removeProject(subject, p.ID) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "that project was already deleted"})
+		return
+	}
+	s.done(w, subject, "Deleted project "+p.Name+" permanently", rv)
 }
 
-func (s *Server) filing(w http.ResponseWriter, r *http.Request) {
+func (s *Server) addAdmin(w http.ResponseWriter, r *http.Request) {
 	rv, subject, ok := s.released(w, r)
 	if !ok {
 		return
 	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unreadable body"})
+	body, ok := readReleased(w, r)
+	if !ok {
 		return
 	}
-	f, _, err := parseFiling(r, body)
+	a, p, err := s.parseAddAdmin(r, body)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	s.done(w, subject, "Submitted "+f.Form+" for "+f.Period, rv)
+	s.done(w, subject, "Added "+a.Email+" as an admin of "+p.Name, rv)
 }
 
-func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
+func (s *Server) transferOwnership(w http.ResponseWriter, r *http.Request) {
 	rv, subject, ok := s.released(w, r)
 	if !ok {
 		return
 	}
-	if _, err := io.ReadAll(r.Body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unreadable body"})
+	body, ok := readReleased(w, r)
+	if !ok {
 		return
 	}
-	s.done(w, subject, "Deleted account permanently (demo: nothing was really removed)", rv)
+	m, _, err := s.parseTransfer(r, body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	s.done(w, subject, "Transferred ownership of "+workspaceName(subject)+" to "+m.Name+" (demo: nothing really changed hands)", rv)
 }
 
 // ---- receipts, in words ----
 
 type receiptView struct {
 	ID              string `json:"id"`
-	Verb            string `json:"verb"`
+	Message         string `json:"message"`
 	Approver        string `json:"approver"`
 	ApproverWords   string `json:"approver_words"`
 	Tier            int    `json:"tier"`
@@ -293,12 +358,13 @@ type receiptView struct {
 	Released        int64  `json:"released"`
 }
 
-var approverWords = map[string]string{"passkey": "passkey", "security-key": "security key", "phone": "phone"}
+var approverWords = map[string]string{"passkey": "a passkey on this computer", "security-key": "a security key", "phone": "your phone"}
 
+// tierWords say how strong an approval was, in plain words. The pages never number them.
 var tierWords = map[gate.Tier]string{
-	gate.TierFriction:        "Tier 1: confirmed on this device (strong friction, not proof of a separate device)",
-	gate.TierPresence:        "Tier 2: a touch on a registered, attested security key",
-	gate.TierPresenceDisplay: "Tier 3: approved on a phone that showed the action (strong friction)",
+	gate.TierFriction:        "Confirmed on this computer: strong friction, not proof of a separate device",
+	gate.TierPresence:        "A touch on a registered, attested security key",
+	gate.TierPresenceDisplay: "Approved on your phone, which showed the action: strong friction",
 }
 
 func bindingWords(a gate.Assurance) string {
@@ -348,7 +414,7 @@ func describe(rc *receipt.Receipt) (*receiptView, error) {
 		words = rc.Approval.Kind
 	}
 	return &receiptView{
-		ID: rc.ID, Verb: sum.Verb, Approver: rc.Approval.Approver, ApproverWords: words,
+		ID: rc.ID, Message: sum.Message, Approver: rc.Approval.Approver, ApproverWords: words,
 		Tier: int(grade.Tier), TierWords: tierWords[grade.Tier],
 		Binding: string(grade.Binding), BindingWords: bindingWords(grade.Binding),
 		Separation: string(grade.Separation), SeparationWords: separationWords(grade.Separation),

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -35,10 +36,14 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 type File struct {
 	// Site names the requester in every approval. Required.
 	Site string `yaml:"site"`
-	// Mode is "proxy" (the gate is the reverse proxy in front of the application) or "authorizer" (Envoy or
-	// Traefik consult the gate). Required.
-	Mode   string `yaml:"mode"`
-	Listen string `yaml:"listen"`
+	// Mode is "proxy" (the gate is the reverse proxy in front of the application), "authorizer" (Envoy or
+	// Traefik consult the gate) or "engine" (a library in another language starts the gate next to the
+	// application and asks it over the loopback interface). Required.
+	Mode string `yaml:"mode"`
+	// EngineSecret is the engine's shared secret. It is never read from the file: the library that starts the
+	// engine passes it in the environment.
+	EngineSecret string `yaml:"-"`
+	Listen       string `yaml:"listen"`
 	// Origins are the origins the site's pages are served from. Required.
 	Origins []string `yaml:"origins"`
 	// Prefix is the public path of the gate's own endpoints. Default "/.wetsign/".
@@ -72,6 +77,38 @@ type File struct {
 	HopKeyFile string  `yaml:"hop_key_file"`
 	Audit      *Audit  `yaml:"audit"`
 	Policy     *Policy `yaml:"policy"`
+	// Score says what decides whether a request "looks automated" on routes with when: suspected.
+	Score *Score `yaml:"score"`
+}
+
+// Score configures the scores behind when: suspected. Experimental.
+type Score struct {
+	// Builtin is the gate's own reading of what the page observed (the Wetsign-Evidence header). On unless set
+	// to false; with false, at least one source is required.
+	Builtin *bool `yaml:"builtin"`
+	// Sources are CAPTCHA services the adopter already runs. Each is asked, and the worst score stands.
+	Sources []ScoreSource `yaml:"sources"`
+}
+
+// ScoreSource is one CAPTCHA service. The page sends the service's token in the Wetsign-Captcha header.
+type ScoreSource struct {
+	// Type is recaptcha (v3), turnstile or hcaptcha.
+	Type string `yaml:"type"`
+	// The secret key: exactly one of a file that holds it or the name of an environment variable that does.
+	SecretFile string `yaml:"secret_file"`
+	SecretEnv  string `yaml:"secret_env"`
+	// Hostnames the token may have been solved on. Required.
+	Hostnames []string `yaml:"hostnames"`
+	// Action, when set, must equal the action the service reports.
+	Action string `yaml:"action"`
+	// SiteKey is hCaptcha's site key, sent so hCaptcha refuses a token from another site. hcaptcha only.
+	SiteKey string `yaml:"site_key"`
+	// Endpoint replaces the service's siteverify URL: a regional endpoint (Turnstile's for mainland China), or a
+	// local fake in tests. It must be https, except on the loopback interface. Default: the service's own.
+	Endpoint string `yaml:"endpoint"`
+	// MaxAge is how long ago the challenge may have been solved. Default 2m.
+	MaxAge  Duration `yaml:"max_age"`
+	Timeout Duration `yaml:"timeout"`
 }
 
 type Identity struct {
@@ -89,13 +126,20 @@ type Identity struct {
 }
 
 type Route struct {
-	Match              string           `yaml:"match"`
-	Tier               int              `yaml:"tier"`
-	VerifiedSeparation bool             `yaml:"verified_separation"`
-	Summary            summary.Template `yaml:"summary"`
+	Match              string `yaml:"match"`
+	Tier               int    `yaml:"tier"`
+	VerifiedSeparation bool   `yaml:"verified_separation"`
+	// Message, Risk, Fields and AllowUnshownBody say how the action reads to a person: see summary.Template.
+	summary.Template `yaml:",inline"`
 	// BindHeaders names request headers that are part of the action: stored, compared on the retry and forwarded
 	// from the stored copy. List every header the application reads to decide what it acts on.
 	BindHeaders []string `yaml:"bind_headers"`
+	// When is "always" (the default: every request needs an approval) or "suspected" (only requests that look
+	// automated are asked). "suspected" rests on what the page reports and can be fooled by a determined
+	// attacker: use "always" where a miss is not acceptable.
+	When string `yaml:"when"`
+	// Threshold is the score, from 1 to 100, at or above which a "suspected" route asks. Default 50.
+	Threshold int `yaml:"threshold"`
 }
 
 type Approvers struct {
@@ -110,9 +154,12 @@ type Builtin struct {
 	RPName      string `yaml:"rp_name"`
 	PhoneOrigin string `yaml:"phone_origin"`
 	// Passkey and Phone default to on; set false to switch a mode off.
-	Passkey      *bool    `yaml:"passkey"`
-	Phone        *bool    `yaml:"phone"`
-	CoolDown     Duration `yaml:"cool_down"`
+	Passkey  *bool    `yaml:"passkey"`
+	Phone    *bool    `yaml:"phone"`
+	CoolDown Duration `yaml:"cool_down"`
+	// NoCoolDown lets a newly added credential approve at once. For demos and local trials only: with it, a
+	// session that can add a credential can approve with it straight away.
+	NoCoolDown   bool     `yaml:"no_cool_down"`
 	FreshSignIn  Duration `yaml:"fresh_sign_in"`
 	HardwareKeys *struct {
 		RootsFile               string   `yaml:"roots_file"`
@@ -240,9 +287,16 @@ func Parse(raw []byte) (*File, error) {
 		}
 	}
 	need(f.Site != "", "site is required: it names the requester in every approval")
-	need(f.Mode == "proxy" || f.Mode == "authorizer", "mode must be proxy or authorizer")
+	need(f.Mode == "proxy" || f.Mode == "authorizer" || f.Mode == "engine", "mode must be proxy, authorizer or engine")
 	need(len(f.Origins) > 0, "origins is required")
-	need((f.Identity.Header != nil) != (f.Identity.Endpoint != nil), "identity needs exactly one of header or endpoint: the gate has no users of its own")
+	if f.Mode == "engine" {
+		// The application's own code tells the engine who is signed in and which requests are protected.
+		need(f.Identity.Header == nil && f.Identity.Endpoint == nil, "identity does not belong in engine mode: the library passes it")
+		need(len(f.Routes) == 0, "routes do not belong in engine mode: the application's middleware names them")
+		need(f.Upstream == "" && f.Authorizer == nil, "upstream and authorizer do not belong in engine mode")
+	} else {
+		need((f.Identity.Header != nil) != (f.Identity.Endpoint != nil), "identity needs exactly one of header or endpoint: the gate has no users of its own")
+	}
 	if f.Mode == "proxy" {
 		need(f.Upstream != "", "upstream is required in proxy mode")
 		need(f.Authorizer == nil, "authorizer settings do not belong in proxy mode")
@@ -253,6 +307,8 @@ func Parse(raw []byte) (*File, error) {
 	}
 	for i, r := range f.Routes {
 		need(r.Tier >= 1 && r.Tier <= 3, fmt.Sprintf("routes[%d] (%s): tier must be 1, 2 or 3", i, r.Match))
+		need(r.When == "" || r.When == "always" || r.When == "suspected", fmt.Sprintf("routes[%d] (%s): when must be always or suspected", i, r.Match))
+		need(r.Threshold >= 0 && r.Threshold <= 100, fmt.Sprintf("routes[%d] (%s): threshold must be from 1 to 100", i, r.Match))
 	}
 	if b := f.Approvers.Builtin; b != nil {
 		need(b.RPID != "", "approvers.builtin.rp_id is required")
@@ -269,6 +325,21 @@ func Parse(raw []byte) (*File, error) {
 	}
 	if p := f.Policy; p != nil {
 		need((p.AuthZEN != nil) != (p.OPA != nil), "policy needs exactly one of authzen or opa")
+	}
+	if sc := f.Score; sc != nil {
+		need(sc.Builtin == nil || *sc.Builtin || len(sc.Sources) > 0, "score.builtin: false needs at least one of score.sources, or nothing could ever pass")
+		for i, src := range sc.Sources {
+			at := fmt.Sprintf("score.sources[%d]", i)
+			need(src.Type == "recaptcha" || src.Type == "turnstile" || src.Type == "hcaptcha", at+": type must be recaptcha, turnstile or hcaptcha")
+			need((src.SecretFile != "") != (src.SecretEnv != ""), at+": exactly one of secret_file or secret_env is required")
+			need(len(src.Hostnames) > 0, at+": hostnames is required: a token solved on another site must not count")
+			for _, h := range src.Hostnames {
+				need(h != "" && !strings.ContainsAny(h, "/:@ "), at+": hostnames must be plain host names, such as portal.example")
+			}
+			need(src.SiteKey == "" || src.Type == "hcaptcha", at+": site_key applies to hcaptcha only")
+			need(src.Action == "" || src.Type != "hcaptcha", at+": action does not apply to hcaptcha, which reports none")
+			need(src.MaxAge >= 0 && src.Timeout >= 0, at+": max_age and timeout cannot be negative")
+		}
 	}
 	for id, t := range f.Caps {
 		need(t >= 1 && t <= 3, fmt.Sprintf("caps.%s must be 1, 2 or 3", id))

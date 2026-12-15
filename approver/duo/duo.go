@@ -242,7 +242,7 @@ func fingerprint(challenge []byte) string {
 // pushinfo is built only from the stored summary and the challenge fingerprint, never from the request.
 func pushinfo(s *gate.Session) string {
 	sum := s.Action.Summary
-	parts := []string{"Action=" + url.QueryEscape(sum.Verb)}
+	parts := []string{"Action=" + url.QueryEscape(sum.Message)}
 	if sum.Site != "" {
 		parts = append(parts, "Site="+url.QueryEscape(sum.Site))
 	}

@@ -7,7 +7,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const VERB = 'Pay ₹5,000 to Acme Ltd';
+const VERB = 'Delete project Harbor permanently';
 
 const otpStart = (over: Record<string, unknown> = {}) =>
   json(200, { approver: 'otp', client: { message: 'Enter the code sent to the phone ending ••••••••10', input: 'code', digits: 6, ref: '3fa9c1', ...over } });
@@ -161,7 +161,8 @@ describe('out-of-band QR code', () => {
     });
     expect(img.getAttribute('alt')).toBe('QR code to approve this action');
     expect(img.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
-    expect(root.querySelector('svg, rect, script')).toBeNull();
+    // The server's SVG is only ever an image: no element of it reached the page. Our own icons are drawn in code.
+    expect(root.querySelector('script, svg:not(.icon), rect[width="1"]')).toBeNull();
     expect(root.textContent).toContain('Reference: wsabcdefghij0123456789');
     expect(root.textContent).toContain('Scan with any UPI app');
     button(root, 'Cancel: do nothing').click();

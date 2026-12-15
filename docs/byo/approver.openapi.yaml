@@ -39,7 +39,7 @@ info:
     `/capabilities` declares can lower an approval's grade, never raise it: `separate_device: false` limits it to
     tier 1, `shows_action: false` to tier 2, and `max_tier` to that tier.
 
-    **Display.** Show the human `summary.verb`, `summary.site` and every field, as plain text, never as HTML.
+    **Display.** Show the human `summary.message`, `summary.site` and every field, as plain text, never as HTML.
     Show a short fingerprint of the challenge if you can (for example its first eight hex digits), so that an
     approval of the wrong request is noticeable.
 servers:
@@ -177,12 +177,12 @@ components:
         value: { type: string, maxLength: 200 }
     Summary:
       type: object
-      required: [verb, risk, fields]
+      required: [message, risk, fields]
       properties:
-        verb:
+        message:
           type: string
           maxLength: 120
-          description: 'The plain name of the action: "Pay ₹5,000 to Acme Ltd".'
+          description: 'The plain name of the action: "Delete project Harbor permanently".'
         risk:
           type: string
           enum: [payment, delete, sign, submit, change, other]

@@ -2,9 +2,9 @@
 
 wetsign exists for one situation: something other than the account's owner is driving the owner's own
 logged-in browser. The clearest case is an AI computer-use agent, which sees the whole desktop and acts through
-the pointer and keyboard. The server sees an ordinary session. wetsign does not try to detect the agent. It makes
-a gated action impossible to complete without a fresh approval bound to that one action, and it grades each
-approval by what the approval actually proves.
+the pointer and keyboard. The server sees an ordinary session. On a route that always asks (the default), wetsign does not try to detect
+the agent. It makes a gated action impossible to complete without a fresh approval bound to that one action, and it
+grades each approval by what the approval actually proves.
 
 !!! warning "Nothing here has been tested against a real agent"
     No part of wetsign has been tested against OpenAI Skydive or any other computer-use agent. The tier
@@ -17,6 +17,10 @@ approval by what the approval actually proves.
 One thing: **a gated action runs only if a human-approval step was completed for exactly that action, once.**
 "Exactly that action" means method, host, path, query string, content type, content encoding, the raw body
 bytes, the signed-in subject and the summary the human was shown.
+
+This holds for every route that always asks. A route set to ask only when a request looks automated
+(`when: suspected`) gives it up for the requests it lets through: see
+[below](#asking-only-when-a-request-looks-automated).
 
 wetsign does not protect the session, the account, or actions that are not gated.
 
@@ -90,6 +94,32 @@ an identity provider's step-up is tier 1 unless the operator asserts that its po
 | Complete the phone approver from the desktop's own session | The phone approver accepts a response only from the phone endpoint, which proves the hand-off with a key the page never sees. |
 | Exhaust the human with prompts | Challenges are rate-limited per subject (per replica), and attempts and approver starts per approval are bounded. Habituation remains a real limit. The experimental OTP approver has no budget across approvals: a session can keep asking for new codes at the challenge rate. |
 | Take the gate's store, key, policy engine or audit sink offline to force a bypass | Every failure refuses. |
+
+## Asking only when a request looks automated
+
+A route with `when: suspected` asks the person only when the request scores 50 or more (its `threshold`). The score
+comes from what the page observed, from a request that names itself an AI agent, and optionally from a CAPTCHA
+service ([how](../how-it-works/when-to-ask.md)).
+
+**What it adds.** People are not asked for everyday actions. Ordinary scripts and agents that drive the page
+through browser automation, read its markup or follow its instructions are likely to trip a sign, and are then
+asked like anyone else. Anything missing, malformed, unverifiable or unreachable scores 100, so a request that
+skips the page, replays an old page token or uses someone else's is asked. Every request let through is written
+to the audit stream with its score.
+
+**What it cannot do.**
+
+- It is not detection. Every sign is a hint that a person can trigger and a careful program can avoid.
+- Anything that runs its own JavaScript in the page, or calls the server directly with a page token it fetched
+  with the session, can send observations that look like a person's.
+- An agent that acts only on screenshots never sees the hidden traps.
+- An agent that moves the operating system's real pointer and keyboard produces a person's input.
+- It has been tested with browser automation (Playwright) only. It has not been tested against any real AI agent
+  product. CAPTCHA sources have been tested against stand-ins only.
+
+**What choosing it means.** Choosing `when: suspected` for an action accepts that an automated request may run that
+action without anyone approving it. Such a request has no receipt. Keep `when: always`, the default, for anything
+that cannot be undone or that changes who can sign in or approve.
 
 ## What is not solved
 

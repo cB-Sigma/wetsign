@@ -7,262 +7,238 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/cB-Sigma/wetsign)](go.mod)
 [![License](https://img.shields.io/github/license/cB-Sigma/wetsign)](LICENSE)
 
-A submit, a payment, a delete or a signature on your website cannot complete without a fresh approval by a person,
-bound to that exact action. wetsign plugs into what you already run: your sign-in for who the person is, passkeys,
-your identity provider or Duo for the approval, Redis, Valkey or Postgres for state, Envoy, Traefik or your Go code
-for where it sits, your policy engine for which actions need it, and your logs for the trail. No new user
-directory, no audit store of its own, no vendor.
+wetsign makes sure a person really meant the important things done on your website: deleting a project for good,
+adding an admin, signing a document, changing who gets paid. Without their approval, the action does not happen.
 
-AI computer-use agents now drive the user's own logged-in browser. They see the whole desktop and act through the
-pointer and keyboard, so the server sees an ordinary session with the right cookies. Telling the agent from the
-person is not something wetsign attempts. It gates the action instead: the first request for a gated action is
-always refused, the server keeps its own copy of the action, and only that copy runs, once, after a person approved
-exactly it.
-
-The principle is old. Dynamic linking for payments (EU PSD2) has required since 2019 that an authentication code be
-bound to the amount and the payee, and that any change voids it. wetsign applies the same idea to ordinary HTTP
-requests, with an open [wire contract](docs/spec/wire-contract.md), no native app and no cooperation from the agent.
-
-> **What has been proven, and what has not.** Nothing in wetsign has been tested against OpenAI Skydive or any other
-> real computer-use agent. One claim is enforceable: an action that requires an **attested hardware security key**
-> cannot be completed without the key. That is the only tier a site can enforce cryptographically. The **phone
-> page** and the **same-device passkey** remove silent completion: they are strong friction, pending the hands-on
-> tests in the [agent test plan](docs/security/agent-test-plan.md). Read the
-> [threat model](docs/security/threat-model.md) before you rely on any tier.
-
-## How it works
-
-1. **The first request is refused.** The gate computes the canonical action (method, host, path, query, content
-   headers, a SHA-256 of the raw body bytes, the signed-in subject and a summary built on the server), stores it with
-   a random nonce, and answers `401` with a challenge: `SHA-256("wetsign-challenge-v1" || 0x00 || nonce || action
-   digest)`.
-2. **The page shows what is being approved.** The web component (or your own page) shows the server's summary,
-   "Pay ₹5,000 to Acme Ltd", and the ways of approving that can reach the tier the route requires. Nothing weaker is
-   offered.
-3. **A person approves that challenge.** A passkey or security key signs the challenge itself; a phone opened by
-   QR code fetches the stored action from the server, shows it, and signs; an identity provider, Duo or your own
-   service answers for its own channel. The gate checks the answer names its exact challenge.
-4. **The same request is sent again** with a single-use retry token in the `Wetsign-Approval` header. The token goes
-   only to the session that asked, never to the phone or the approver.
-5. **Only the stored action runs.** The gate consumes the token atomically, recomputes the action and compares it,
-   signs a receipt, writes the audit event, and releases its own stored copy. Any change voids the approval. A
-   failure anywhere refuses.
+Payments usually have this already: your bank or UPI app asks you to approve each one. wetsign brings the same
+idea to everything else.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor H as Person
-    participant D as Desktop browser (an agent may drive it)
-    participant G as wetsign gate
-    participant K as Security key
-    participant P as Phone
-    participant A as Application
-
-    D->>G: POST /api/pay (the action)
-    G->>G: Store the action, a random nonce, an expiry
-    G-->>D: 401 with the challenge = hash(nonce + action digest) and the summary
-    alt Security key: tier 2, separation verified
-        D-->>H: Shows the summary, asks for a touch
-        H->>K: Touches the key
-        K-->>D: Signature over the challenge
-        D->>G: Hands the signature to the gate
-    else Phone page: tier 3, separation and display asserted
-        D-->>H: Shows a QR code for this approval
-        H->>P: Scans it
-        P->>G: Fetches the stored action
-        G-->>P: The summary, from the server's copy
-        H->>P: Fingerprint or face on the phone
-        P->>G: Signature over the challenge
+flowchart TB
+    subgraph before["Without wetsign"]
+        direction LR
+        a1["🤖 AI agent<br/>using your browser"] -- "clicks Delete" --> s1["Website"] --> d1["❌ Project deleted.<br/>Nobody asked you."]
     end
-    G-->>D: Single-use retry token, to the session that asked
-    D->>G: The same request again, with Wetsign-Approval
-    G->>G: Take the token once, recompute and compare, sign the receipt, audit
-    alt The same action
-        G->>A: The stored action, with its receipt
-    else Anything changed, expired or reused
-        G-->>D: Refused, start again
+    subgraph after["With wetsign"]
+        direction LR
+        a2["🤖 AI agent<br/>using your browser"] -- "clicks Delete" --> s2["Website<br/>waits"] -- "asks you" --> p2["🧑 You, with your passkey,<br/>security key or phone:<br/><i>Delete project Apollo permanently?</i>"]
+        p2 -- "Approve" --> d2["✅ Project deleted"]
+        p2 -- "Ignore or refuse" --> x2["🚫 Nothing happens"]
     end
+    before ~~~ after
 ```
 
-## Tiers
+## Why you might need it
 
-Every approval is graded by what the gate itself can check. Each approver's maximum is fixed in its code;
-configuration can lower it, never raise it. A weaker approver never satisfies a higher tier, and there is no
-fallback downwards: when no configured approver can reach a route's tier, the action is refused.
+AI agents can now use a person's computer for them. They click and type in the person's own browser, already
+signed in to your site. To your server, the agent looks exactly like the person.
 
-| Tier | Name | Built-in approver | What it proves |
-| --- | --- | --- | --- |
-| 1 | friction | Passkey on the same device | The approval is fresh and bound to this exact action. Stops replay and action swapping. Not proof of a person. |
-| 2 | presence | Hardware security key, attestation verified at enrolment | **Cannot be completed without the key.** Separation verified. The key shows no action. |
-| 3 | presence and display | Phone page opened by QR code | Removes silent completion by something that controls only the desktop. Separation and display **asserted**: a synced passkey or a mirrored phone would pass. |
+So an agent can delete, sign or change things on someone's behalf, and neither you nor they may have meant it to.
+It might have misunderstood, or a web page might have told it to.
 
-A route can also demand *verified separation*. Today only an attested hardware key meets it, so use
-`tier: 2` with `verified_separation: true` for anything that must not be approved from the desktop. See
-[Tiers](docs/how-it-works/tiers.md).
+## Add it to your site
 
-## Integrations
+Two small pieces: a wrapper around the part of your page you care about, and one line on the server route behind
+it. Everything else on your site is left alone.
 
-Each one is optional, switched on by its own settings, only narrows, and fails closed: an error, a timeout, a
-missing claim or an unknown answer is a refusal. Products are named as examples of the one you already have.
+```mermaid
+flowchart LR
+    subgraph page["Your page"]
+        G["&lt;WetsignGuard&gt;<br/>around the Delete button"]
+    end
+    subgraph server["Your server"]
+        R["wetsign.guard(...)<br/>on DELETE /api/projects/:id"]
+    end
+    G -- "the request, plus<br/>what the page noticed" --> R
+    R -- "looks like a person" --> OK["✅ Runs"]
+    R -- "looks automated,<br/>or you said always ask" --> ASK["🧑 Asks the person first"]
+    ASK -- "approved" --> OK
+```
 
-| What you already run | What wetsign does with it |
+**On the server** (Node and Express):
+
+```sh
+npm install @cb-sigma/wetsign-node
+```
+
+```js
+import { createWetsign } from '@cb-sigma/wetsign-node';
+
+const wetsign = createWetsign({
+  site: 'Example',
+  origin: 'https://app.example',
+  identify: (req) => (req.session.user ? { subject: req.session.user, authTime: req.session.signedInAt } : null),
+});
+app.use(wetsign.handler());
+
+app.delete(
+  '/api/projects/:id',
+  wetsign.guard({ tier: 1, message: (req) => `Delete project ${req.params.id} permanently` }),
+  deleteProject, // your own handler, unchanged
+);
+```
+
+`identify` is your own sign-in telling wetsign who is asking. `message` is the sentence the person sees.
+`tier` is how the person must approve: 1 is a passkey on their computer, 2 a security key, 3 their phone.
+
+**On the page** (React):
+
+```sh
+npm install @cb-sigma/wetsign-react
+```
+
+```tsx
+import { WetsignGuard, useWetsign } from '@cb-sigma/wetsign-react';
+
+function DeleteProject({ id }) {
+  const { fetch, waiting } = useWetsign();
+  return (
+    <WetsignGuard>
+      <button onClick={() => fetch(`/api/projects/${id}`, { method: 'DELETE' })}>
+        {waiting ? 'Waiting for your approval…' : 'Delete project permanently'}
+      </button>
+    </WetsignGuard>
+  );
+}
+```
+
+That is all. The approval window, the passkey prompt and the retry are handled for you.
+
+A complete small app, with tests, is in [examples/node-react](examples/node-react). The packages:
+[Node](sdk/node/README.md), [React](sdk/react/README.md), and [plain browser](web/README.md) for pages without
+React.
+
+## Ask every time, or only when it looks automated
+
+You choose per action.
+
+| Setting | What happens | Use it for |
+| --- | --- | --- |
+| `when: 'always'` (the default) | The person approves every time. | Anything you cannot undo: deleting, signing, paying. |
+| `when: 'suspected'` | People are left alone. An approval is asked only when the request looks automated. | Everyday actions, such as adding an admin. |
+
+How does it know? The guard on the page watches how the action was done and sends what it noticed. The server
+turns that into a score from 0 to 100, and asks when the score is 50 or more.
+
+- **Signs it looks for:** clicks with no mouse movement behind them, text that appears without key presses,
+  browser automation, a request that names itself an AI agent, a request that arrives with no page behind it.
+- **Traps people never meet:** a hidden instruction and an invisible button that only software reading the page
+  would follow. You can write your own instruction, for example one that sends the agent off to play a game.
+- **The CAPTCHA you already run:** scores from reCAPTCHA, Turnstile or hCaptcha can be added
+  ([how](docs/integrations/captcha-scores.md)).
+
+The score is worked out on the server, and a request with no evidence, or with evidence that does not check out,
+counts as automated. So skipping the page does not skip the question.
+
+> **These signs are hints, not proof.** A careful agent can look like a person, and none of this has been tested
+> against a real AI agent product. Use `when: 'always'` wherever a miss would hurt.
+
+## What an approval is
+
+1. **The action is put on hold.** Nothing happens yet.
+2. **The person is asked**, in plain words taken from the request itself: "Delete project Apollo permanently?"
+3. **The person approves** with a passkey, a security key, or their phone.
+4. **Exactly what they approved goes through, once.**
+
+wetsign remembers the request it showed the person, and that is the one it lets through. If anything about it
+changes after the approval, the approval is void. An approval cannot be used twice.
+
+## How sure can you be?
+
+That depends on how the person approves. wetsign labels every approval honestly, and you choose what each action
+needs.
+
+| The person approves with | How strong it is |
 | --- | --- |
-| **Sign-in**: your application's session, or an authenticating proxy (oauth2-proxy, an ingress with OIDC) | tells the gate who is asking: a Go function, a trusted header, or a "who am I" URL the gate calls with the session's cookies. wetsign has no users of its own |
-| **Passkeys and security keys** (WebAuthn) | the built-in approver: a passkey on this device (tier 1), an attested security key (tier 2, verified), a phone page by QR code (tier 3, asserted) |
-| **Identity provider**: Keycloak, Microsoft Entra ID or another OpenID Connect provider | a forced fresh sign-in whose `nonce` is the challenge, with an exact `acr` check. Tier 1, or tier 2 asserted when you pin the `acr` to a hardware factor. Tested against Keycloak 26.0; the Entra recipe is **experimental** |
-| **Duo** | a push to the enrolled phone with the action as push info, and Verified Duo Push by default. Tier 3, asserted. **Experimental** |
-| **Your own approval app** (a citizen app, a bank's signing app, a workflow tool) | four signed HTTP operations ([OpenAPI](docs/byo/approver.openapi.yaml)); an Ed25519 signature over the challenge makes the binding verified |
-| **Redis, Valkey or Postgres** | pending approvals shared between replicas; Postgres can also hold the built-in approver's credential table |
-| **Vault or OpenBao Transit** | signs receipts; the private key never leaves the vault |
-| **Open Policy Agent** or an **AuthZEN** decision point (Cerbos and others) | decides which actions need more: it can raise the tier or deny, never lower or allow. AuthZEN is **experimental** |
-| **Logs and SIEM** | one JSON line per event on standard output, and optionally signed webhooks (RFC 9421) to any HTTPS receiver |
-| **Envoy, Traefik** (3.3 or later) | consult the gate as an external authorizer that is shown the request body (`ext_authz`, ForwardAuth with `forwardBody`). Tested against real Envoy 1.32.13 and Traefik 3.3.7 to 3.8.2 |
-| **nginx, Caddy**, anything else in front | send the traffic through `wetsign proxy` (their auth hooks do not show the body). nginx checked by hand; Caddy **experimental** |
-| **SMS or messaging service**, **UPI payment gateway** | a one-time code with the action's words (tier 1) and UPI callback binding (tier 3, asserted). Go library only, **experimental**: see [India](docs/approvers/india.md) |
+| **A security key** (a small USB or NFC key they touch) | **Strong.** The action cannot complete without a touch on that physical key. This is the only level a website can truly enforce. |
+| **Their phone** (they scan a QR code; the phone shows the action and asks for a fingerprint or face) | **Good, with limits.** It stops anything that only controls the desktop. It can be fooled if the phone's passkey is also synced to the computer, or the phone is mirrored to it. |
+| **A passkey on the same computer** | **Basic.** It stops an approval being reused or switched to another action. An agent on that computer may still be able to complete it. |
 
-## Deployment modes
+If no strong enough way to approve is set up, wetsign refuses the action. It never quietly accepts a weaker one.
 
-No proxy can hold a request while a person decides, so the first attempt is always refused and the page sends the
-request again. Where the gate sits decides how far its guarantee reaches, and every receipt says which mode it was.
+> **Be clear about what is proven.** wetsign has not been tested against any real AI agent, including OpenAI
+> Skydive, and the security-key level has not been tested with a physical key. The security-key claim rests on
+> how such keys work; the other two levels are strong friction, not proof. The tests that would settle it are
+> listed in the [agent test plan](docs/security/agent-test-plan.md). Read the
+> [threat model](docs/security/threat-model.md) before you rely on it.
 
-| Mode | The gate | On release | Use it with |
-| --- | --- | --- | --- |
-| **Go middleware** (`gate.Guard`) | runs inside your Go application | your handler runs with the gate's stored request | Go applications. The strongest mode |
-| **In-path proxy** (`wetsign proxy`) | is the reverse proxy in front of the gated routes | forwards its own stored bytes, signed (RFC 9421) with the receipt | any application; nginx, Caddy and others in front of it |
-| **Authorizer** (`wetsign authorizer`) | is consulted by Envoy `ext_authz` or Traefik ForwardAuth, shown the body | compares digests; the proxy forwards its own bytes with the receipt | Envoy, Traefik. The guarantee rests on the proxy sending the same bytes it forwards |
+## Not on Node?
 
-## Quick start
+| You run | Use | How |
+| --- | --- | --- |
+| A Go application | The Go library | Wrap the routes you want protected. [Quick start](docs/getting-started/quickstart.md) |
+| Envoy or Traefik (3.3 or later) | `wetsign authorizer` | Your proxy asks wetsign about each request. [Guide](docs/integrations/proxies.md) |
+| Anything else | `wetsign proxy` | Put it in front of your application and list the routes in a [YAML file](examples/config/proxy.yaml). |
 
-### Run the demo
+Pages without React use one script and the `<wetsign-guard>` element; see the [browser package](web/README.md).
 
-The demo is a small fake portal with three gated actions: a payment (tier 1), a tax filing (tier 3) and an account
-deletion (tier 2, verified separation). Install the `wetsign` binary from a release (Linux and macOS; it checks the
-download against the release's `checksums.txt`):
+To look around first, there is Driftwood, a small pretend project-settings product:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cB-Sigma/wetsign/main/scripts/install.sh | sh
 wetsign demo
 ```
 
-or run it from a checkout with Go 1.26:
+Open <http://localhost:8080>, sign in with any name, add a passkey under **Security**, then on the **Dashboard**
+delete a project, add an admin or try to transfer ownership of the workspace.
 
-```sh
-go run ./cmd/wetsign demo
-```
+## It uses what you already have
 
-Open <http://localhost:8080> (passkeys need `localhost` or HTTPS), then:
+wetsign brings no user accounts and no log store. Every connection below is optional.
 
-1. Sign in with any user name. There is no password: the demo's sign-in stands in for yours.
-2. Open **Security** and add a passkey on this device. The demo lets a new credential approve at once; the
-   production default is a 24-hour wait.
-3. On the **Dashboard**, click **Pay ₹5,000 to Acme Ltd**. The first request is refused, the dialog shows the
-   server's summary, and you approve with your passkey. The same request is sent again and runs once. **What just
-   happened** explains the signed receipt; the terminal shows the audit events.
-4. Click **Delete account permanently**. It is refused: the demo has no hardware-key roots configured
-   (`-key-roots`, `-key-aaguids`), so no approver can reach tier 2 with verified separation, and there is no weaker
-   fallback.
+| You already have | wetsign uses it for |
+| --- | --- |
+| Your sign-in | Knowing who is asking |
+| Passkeys and security keys | Approving, with nothing else to set up |
+| Keycloak, Microsoft Entra ID or another OpenID Connect provider | Approving through a fresh sign-in |
+| Duo | Approving on the phone, with the action shown in the Duo app |
+| Your own approval app | Approving through four small HTTP calls |
+| Redis, Valkey or Postgres | Remembering pending approvals across servers |
+| Vault or OpenBao | Signing the receipts |
+| Open Policy Agent or an AuthZEN service | Deciding which actions need a stronger approval |
+| Your logs | A record of every approval, as JSON lines or signed webhooks |
 
-The filing needs a phone that can reach the demo over HTTPS: see the [quick start](docs/getting-started/quickstart.md).
+Each one can only make wetsign stricter, never looser. If one of them fails, the action is refused.
 
-### Gate a route in Go
-
-```go
-b, err := builtin.New(builtin.Config{RPID: "portal.example", Origins: []string{"https://portal.example"}})
-if err != nil {
-	log.Fatal(err)
-}
-g, err := gate.New(gate.Config{Site: "Example portal", Identity: currentUser, Approvers: b.Approvers()})
-if err != nil {
-	log.Fatal(err)
-}
-mux := http.NewServeMux()
-mux.Handle("/.wetsign/", g.Handler()) // the approval endpoints, the script and enrolment
-mux.Handle("POST /api/pay", g.Guard(gate.Route{
-	Require: gate.Requirement{Tier: gate.TierFriction},
-	Summarize: func(r *http.Request, body []byte) (gate.Summary, error) {
-		f, err := url.ParseQuery(string(body)) // the same bytes your handler will read
-		if err != nil {
-			return gate.Summary{}, err
-		}
-		return gate.Summary{Verb: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
-	},
-})(http.HandlerFunc(pay)))
-log.Fatal(http.ListenAndServe(":8080", mux))
-```
-
-`currentUser` is your own sign-in: a `func(*http.Request) (gate.Identity, error)`. The packages are
-`github.com/cB-Sigma/wetsign/gate` and `github.com/cB-Sigma/wetsign/approver/builtin`. Not using Go? Put
-`wetsign proxy` in front of your application with a YAML file such as
-[examples/config/proxy.yaml](examples/config/proxy.yaml).
-
-### Add the page side
-
-The gate serves the web component at `{prefix}wetsign.js`; it is also on npm as `@cb-sigma/wetsign`.
-
-```html
-<script src="/.wetsign/wetsign.js"></script>
-
-<wetsign-action label="Pay ₹5,000 to Acme Ltd" risk="payment" enroll-url="/security">
-  <form action="/api/pay" method="post">
-    <input name="payee" value="Acme Ltd">
-    <input name="amount" value="5000">
-    <button type="submit"></button>
-  </form>
-</wetsign-action>
-
-<!-- on your security page: list, add and remove ways of approving -->
-<wetsign-enroll endpoint="/.wetsign/" sign-in-url="/login"></wetsign-enroll>
-```
-
-The page is a courtesy, not a control: everything holds if it is skipped, scripted or repainted.
+Every action that runs gets a signed receipt: who approved what, when, and how.
 
 ## What it does not do
 
-- **It does not detect agents**, and it does not prove that a person understood what they approved.
-- **The in-page summary is not a trusted display.** It is drawn on the screen an agent watches.
-- **Synced passkeys and mirrored phones** defeat the phone tier's separation. It is strong friction, not proof of
-  a second device.
-- **A coached or careless person** still approves. Gate few actions, and word them plainly.
-- **It does not protect the session**, the account, or actions that are not gated. An application reachable around
-  the gate is unprotected: use the network, or verify the gate's signature and receipt
-  ([`release.Verify`](https://pkg.go.dev/github.com/cB-Sigma/wetsign/release)).
-- **Not analysed:** WebSockets and streamed actions, request smuggling between a proxy and the gate, HTTP/2 and
-  HTTP/3 normalisation. Batch endpoints need a summary that shows every operation.
+- It does not reliably detect AI agents. The signs it looks for are hints; the approval is the protection.
+- It does not prove the person understood what they approved. A careless or tricked person still approves.
+- It only protects the actions you list. Everything else on your site works as before.
+- If your application can be reached without going through wetsign, it is not protected.
 
-## Status
+## How much of it is tested
 
-**0.1.0, a first pre-release.** What was verified, and against what:
-
-| Area | Verified against |
+| Part | Tested against |
 | --- | --- |
-| Core, wire contract, every adapter | Unit tests |
-| Passkey and phone flows in a browser | End-to-end tests in Chromium with virtual authenticators: 8 scenarios, including tampering, replay and cancel |
-| Hardware security key | Go tests with a software authenticator and a test attestation CA only. **Not tested with a physical key** (Chromium's virtual authenticator cannot stand in for an attested one) |
-| State | Real Redis 7.0.15, Valkey 8.1.13 and Postgres 16.15 |
-| Receipts | Real Vault 1.18.5 Transit and OpenBao 2.7.3 Transit |
-| Policy | Real OPA 1.23.2. AuthZEN allow and deny against real Cerbos 0.58.0; the tier raise against a fake only (**experimental**) |
-| OIDC step-up | Real Keycloak 26.0: PAR, nonce echo, forced re-login, an `acr` downgrade refused. The Keycloak step-up, WebAuthn and AAGUID parts of the recipe, and the whole Entra recipe, are untested (**experimental**) |
-| Authorizer mode | Integration tests against real Envoy 1.32.13 and Traefik 3.3.7, 3.4.5, 3.5.6, 3.6.13, 3.7.22, 3.8.0 and 3.8.2 ([Envoy](examples/envoy/README.md), [Traefik](examples/traefik/README.md)) |
-| In-path proxy behind nginx, Caddy | nginx 1.27.4 checked once by hand, not by a test in the repository ([nginx](examples/nginx/README.md)). Caddy not run (**experimental**, [Caddy](examples/caddy/README.md)) |
-| Duo (**experimental**), bring-your-own approver, audit webhook | In-process fakes only |
-| OTP and UPI (**experimental**) | In-process fakes only |
-| Any real computer-use agent | **Nothing.** See the [agent test plan](docs/security/agent-test-plan.md) |
+| The core, in a real browser | 8 browser tests: approving, tampering, replay, the phone flow |
+| The Node and React packages | Their own tests, against the real wetsign program; Linux only so far |
+| Spotting automation, and the traps | Browser automation (Playwright) only. **No real AI agent.** |
+| reCAPTCHA, Turnstile, hCaptcha scores | Stand-ins only. **Experimental.** |
+| Redis, Valkey, Postgres, Vault, OpenBao, Open Policy Agent, Keycloak, Envoy, Traefik | The real products, in CI |
+| Security key | A software stand-in only. **Not a physical key.** |
+| Duo, your-own-approval-app, SMS codes, UPI | Stand-ins only. Treat as **experimental**. |
+| Microsoft Entra ID, Caddy | Not run. **Experimental.** |
+| Any real AI agent | **Nothing yet.** |
 
-Not done yet: Aadhaar eSign, a DSC signer helper, Auth0, Okta and privacyIDEA adapters, Secure Payment
-Confirmation, and middleware for languages other than Go.
+The exact versions, and everything that is experimental, are in the [changelog](CHANGELOG.md). The code was
+reviewed for security before release; what the review found and fixed is listed there too.
 
-## Documentation
+Not built yet: Aadhaar eSign, DSC signing, adapters for Auth0, Okta and privacyIDEA, and libraries for languages
+other than Go and Node.
 
-**Docs site: <https://cb-sigma.github.io/wetsign/>**. The same pages are in [docs/](docs/).
+## Learn more
 
-- [Quick start](docs/getting-started/quickstart.md) and [Install](docs/getting-started/install.md)
-- [How it works](docs/how-it-works/overview.md), [Tiers](docs/how-it-works/tiers.md),
-  [Deployment modes](docs/how-it-works/deployment-modes.md)
-- [Threat model](docs/security/threat-model.md), [Security model](docs/security/security-model.md),
-  [Agent test plan](docs/security/agent-test-plan.md)
-- [Wire contract](docs/spec/wire-contract.md): the open, dated specification any language can implement
-- [Configuration](docs/reference/configuration.md): every YAML key
-- [CHANGELOG.md](CHANGELOG.md)
+Documentation: **<https://cb-sigma.github.io/wetsign/>**
+
+- [How it works](docs/how-it-works/overview.md), step by step, with the full diagram
+- [The approval levels](docs/how-it-works/tiers.md) in detail
+- [Where to put it](docs/how-it-works/deployment-modes.md): library, proxy or authorizer
+- [Threat model](docs/security/threat-model.md): what it defends against, and what it does not
+- [Configuration](docs/reference/configuration.md): every setting
+- [The specification](docs/spec/wire-contract.md), for building it in another language
 
 ## Contributing and security
 
@@ -271,4 +247,4 @@ Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.
 
 ## License
 
-wetsign is licensed under the [Apache License 2.0](LICENSE). Third-party notices are in [NOTICE](NOTICE).
+[Apache License 2.0](LICENSE). Third-party notices are in [NOTICE](NOTICE).

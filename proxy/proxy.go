@@ -184,8 +184,12 @@ func (p *Proxy) forward(w http.ResponseWriter, retry *http.Request, rel *gate.Re
 		proto = "https"
 	}
 	out.Header.Set("X-Forwarded-Proto", proto)
-	out.Header.Set(gate.HeaderReceipt, rel.Receipt)
-	if p.cfg.Key != nil {
+	if rel.Receipt != "" {
+		out.Header.Set(gate.HeaderReceipt, rel.Receipt)
+	}
+	// A request that passed without anyone being asked has no receipt, and is not signed as a release: the
+	// application must not mistake it for an approved action.
+	if p.cfg.Key != nil && !rel.Passed {
 		out.Header.Set("Content-Digest", httpsig.ContentDigest(rel.Body))
 		comps := []string{"@method", "@authority", "@path", "@query", "content-digest", "wetsign-receipt"}
 		if rel.ContentType != "" {
@@ -218,7 +222,9 @@ func (p *Proxy) forward(w http.ResponseWriter, retry *http.Request, rel *gate.Re
 	for _, k := range hopByHop {
 		w.Header().Del(k)
 	}
-	w.Header().Set("Wetsign-Receipt-Id", rel.Claims.ID)
+	if rel.Claims.ID != "" {
+		w.Header().Set("Wetsign-Receipt-Id", rel.Claims.ID)
+	}
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)
 }

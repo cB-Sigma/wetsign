@@ -29,7 +29,7 @@ type Field struct {
 	Value string `yaml:"value" json:"value"`
 }
 
-// Template describes one route's summary. Verb and field values are Go text templates over:
+// Template describes one route's summary. Message and field values are Go text templates over:
 //
 //	.form   the fields of an application/x-www-form-urlencoded body
 //	.json   the members of a JSON object body (nested objects by dotted access; numbers as written)
@@ -38,9 +38,9 @@ type Field struct {
 //
 // A name that is missing, repeated, or not a plain value is an error, and an error refuses the request.
 type Template struct {
-	Verb   string  `yaml:"verb" json:"verb"`
-	Risk   string  `yaml:"risk" json:"risk"`
-	Fields []Field `yaml:"fields" json:"fields"`
+	Message string  `yaml:"message" json:"message"`
+	Risk    string  `yaml:"risk" json:"risk"`
+	Fields  []Field `yaml:"fields" json:"fields"`
 	// AllowUnshownBody lets a route whose summary reads nothing from the body accept a body all the same. Without
 	// it such a request is refused: a body the summary cannot show is a parameter the human never sees.
 	AllowUnshownBody bool `yaml:"allow_unshown_body" json:"allow_unshown_body"`
@@ -48,7 +48,7 @@ type Template struct {
 
 // Compiled is a parsed Template.
 type Compiled struct {
-	verb    *template.Template
+	message *template.Template
 	risk    string
 	fields  []compiledField
 	form    bool
@@ -106,15 +106,15 @@ func parse(name, text string) (*template.Template, error) {
 // Compile checks a template at start-up. wildcards are the names of the route pattern's wildcards, read from the
 // request with PathValue.
 func Compile(t Template, wildcards ...string) (*Compiled, error) {
-	if strings.TrimSpace(t.Verb) == "" {
-		return nil, errors.New("summary: a verb is required, in the action's own words (\"Pay {{.form.amount}} to {{.form.payee}}\")")
+	if strings.TrimSpace(t.Message) == "" {
+		return nil, errors.New("summary: a message is required, in the action's own words (\"Delete project {{.path.id}} permanently\")")
 	}
 	c := &Compiled{risk: t.Risk, wild: wildcards, anyBody: t.AllowUnshownBody}
 	var err error
-	if c.verb, err = parse("verb", t.Verb); err != nil {
-		return nil, fmt.Errorf("summary verb: %w", err)
+	if c.message, err = parse("message", t.Message); err != nil {
+		return nil, fmt.Errorf("summary message: %w", err)
 	}
-	all := t.Verb
+	all := t.Message
 	for _, f := range t.Fields {
 		if strings.TrimSpace(f.Label) == "" || strings.Contains(f.Label, "{{") {
 			return nil, errors.New("summary: a field needs a fixed label")
@@ -193,7 +193,7 @@ func (c *Compiled) Summarize(r *http.Request, body []byte) (gate.Summary, error)
 		}
 	}
 	out := gate.Summary{Risk: c.risk}
-	if out.Verb, err = render(c.verb, data); err != nil {
+	if out.Message, err = render(c.message, data); err != nil {
 		return gate.Summary{}, err
 	}
 	for _, f := range c.fields {

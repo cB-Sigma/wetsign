@@ -1,7 +1,8 @@
 {{define "content"}}
 <section class="narrow">
   <h1>{{if .Again}}Sign in again{{else}}Sign in{{end}}</h1>
-  <p>This demo has <strong>no password</strong>: type any user name. In a real portal, the sign-in you already run goes here; wetsign only asks it who is signed in, and when.</p>
+  <p>This demo has <strong>no password</strong>: type any user name. In a real product, the sign-in you already run goes here; wetsign only asks it who is signed in, and when.</p>
+  <p>Signing in also puts back any projects you deleted, so the demo can be tried again.</p>
   {{if .Again}}<p>Signing in again refreshes your sign-in time. Adding or removing a way to approve needs a sign-in from the last 5 minutes.</p>{{end}}
   {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
   <form method="post" action="/login" class="stack">

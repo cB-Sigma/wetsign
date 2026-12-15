@@ -137,7 +137,7 @@ func session() *gate.Session {
 	_, _ = rand.Read(ch)
 	return &gate.Session{ApprovalID: "ap1", Challenge: ch, ActionDigest: make([]byte, 32), CreatedAt: time.Now(), ExpiresAt: time.Now().Add(3 * time.Minute),
 		Required: gate.Requirement{Tier: gate.TierPresence},
-		Action:   gate.Action{Subject: "alice", Host: "portal.test", Summary: gate.Summary{Verb: "Approve grant", Risk: "submit", Site: "Portal", Fields: []gate.Field{{Label: "Amount", Value: "5,000"}}}}}
+		Action:   gate.Action{Subject: "alice", Host: "portal.test", Summary: gate.Summary{Message: "Approve grant", Risk: "submit", Site: "Portal", Fields: []gate.Field{{Label: "Amount", Value: "5,000"}}}}}
 }
 
 func setup(t *testing.T, mut func(c *Config, f *fakeService)) (*Approver, *fakeService) {
@@ -356,7 +356,7 @@ func TestThroughGate(t *testing.T) {
 	mux.Handle(g.Prefix(), g.Handler())
 	mux.Handle("POST /grant", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay},
 		Summarize: func(*http.Request, []byte) (gate.Summary, error) {
-			return gate.Summary{Verb: "Approve grant", Risk: "submit"}, nil
+			return gate.Summary{Message: "Approve grant", Risk: "submit"}, nil
 		}})(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
 	do := func(user, method, path, body string, hdr ...string) (int, map[string]any) {

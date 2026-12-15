@@ -5,7 +5,8 @@ line on standard output by default, and optionally signed webhooks to any HTTPS 
 HTTP input).
 
 **Nothing runs unrecorded.** The `wetsign.released` event is written before the action is released; if any sink
-refuses it, the action is refused.
+refuses it, the action is refused. The same holds for `wetsign.passed`: if it cannot be written, the request is not
+let through, and the person is asked instead.
 
 ## Events
 
@@ -16,6 +17,7 @@ refuses it, the action is refused.
 | `wetsign.approved` | an approver reported an approval that met the requirement |
 | `wetsign.rejected` | an approval attempt was refused (wrong signature, weak tier, denied by the person) |
 | `wetsign.released` | the stored action was released; carries the signed receipt |
+| `wetsign.passed` | on a route with `when: suspected`, a request looked ordinary and ran without anyone being asked; carries the score ([when to ask](../how-it-works/when-to-ask.md)) |
 | `wetsign.refused` | a retry was refused (unknown, used or expired token, changed action, outage) |
 | `wetsign.cancelled` | an approval was cancelled |
 | `wetsign.enrolled` | a credential was added to the built-in approver |
@@ -25,8 +27,8 @@ refuses it, the action is refused.
 
 ```json
 {"time":"2026-12-15T10:00:00Z","event":"wetsign.released","approval":"kX3v...Q","subject":"alice",
- "method":"POST","host":"portal.example","path":"/api/pay","action_digest":"base64url",
- "verb":"Pay ₹5,000 to Acme Ltd","approver":"passkey","tier":1,"required_tier":1,
+ "method":"DELETE","host":"portal.example","path":"/api/projects/harbor","action_digest":"base64url",
+ "message":"Delete project Harbor permanently","approver":"passkey","tier":1,"required_tier":1,
  "receipt_id":"...","receipt":"eyJ..."}
 ```
 
@@ -35,10 +37,11 @@ refuses it, the action is refused.
 | `time`, `event` | always present |
 | `approval` | the approval ID |
 | `subject` | who, as your identity source said |
-| `method`, `host`, `path`, `verb` | which action |
+| `method`, `host`, `path`, `message` | which action |
 | `action_digest` | base64url action digest: it joins every event of one action |
 | `approver`, `tier`, `required_tier` | which approver, what it proved, what was required |
-| `reason` | why something was refused |
+| `reason` | why something was refused; on `wetsign.passed` and on a scored `wetsign.challenged`, the reasons behind the score, comma-separated |
+| `score` | on `wetsign.passed`, and on `wetsign.challenged` for a route with `when: suspected`: the score, 0 to 100 |
 | `receipt_id`, `receipt` | on `wetsign.released`: the signed receipt ([receipts](receipts.md)) |
 | `credential` | on enrolment events: the credential's ID, never key material |
 

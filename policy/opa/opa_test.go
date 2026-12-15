@@ -79,7 +79,7 @@ func input(approval *gate.PolicyApproval) gate.PolicyInput {
 	return gate.PolicyInput{
 		Action: gate.Action{
 			Method: "POST", Host: "portal.test", Path: "/pay", Query: "x=1", ContentType: "application/json",
-			Subject: "alice", Summary: gate.Summary{Verb: "Pay 5000 to Acme", Risk: "payment", Site: "Portal",
+			Subject: "alice", Summary: gate.Summary{Message: "Pay 5000 to Acme", Risk: "payment", Site: "Portal",
 				Fields: []gate.Field{{Label: "amount", Value: "5000"}}},
 		},
 		ActionDigest: []byte{0xfb, 0xff, 0x01, 0x02},
@@ -206,7 +206,7 @@ func TestRequestShape(t *testing.T) {
 	want := map[string]any{"input": map[string]any{
 		"phase": "challenge", "subject": "alice",
 		"action": map[string]any{"method": "POST", "host": "portal.test", "path": "/pay", "query": "x=1",
-			"content_type": "application/json", "risk": "payment", "verb": "Pay 5000 to Acme",
+			"content_type": "application/json", "risk": "payment", "message": "Pay 5000 to Acme",
 			"fields": map[string]any{"amount": "5000"}, "digest": "-_8BAg"},
 		"baseline": map[string]any{"tier": 2.0, "verified_separation": true},
 	}}

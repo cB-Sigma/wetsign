@@ -12,15 +12,17 @@ go get github.com/cB-Sigma/wetsign@v0.1.0
 | Name | What it is |
 | --- | --- |
 | `gate.New(gate.Config) (*Gate, error)` | Builds a gate. Only `Identity` is required; everything else has a safe standalone default. |
-| `gate.Config` | `Site`, `Issuer`, `Identity`, `Approvers`, `Caps`, `Store`, `ReceiptKey`, `Audit`, `Policy`, `Prefix` (`/.wetsign/`), `Origins`, `ChallengeTTL` (3 min, at most 15), `RedeemWindow` (60 s), `MaxBody` (1 MiB), `MaxPerMinute` (20), `MaxAttempts` (5), `HopKey`, `Mode`. |
+| `gate.Config` | `Site`, `Issuer`, `Identity`, `Approvers`, `Caps`, `Store`, `ReceiptKey`, `Audit`, `Policy`, `Prefix` (`/.wetsign/`), `Origins`, `ChallengeTTL` (3 min, at most 15), `RedeemWindow` (60 s), `MaxBody` (1 MiB), `MaxPerMinute` (20), `MaxAttempts` (5), `Scorer`, `RiskSources`, `NoBuiltinEvidence`, `HopKey`, `Mode`. |
 | `(*Gate).Guard(Route) func(http.Handler) http.Handler` | The middleware. The wrapped handler runs only with the stored action. |
 | `(*Gate).Handler() http.Handler` | The gate's own endpoints: approvals, `wetsign.js`, `keys`, and approvers' extensions under `x/`. Mount it at the prefix. |
 | `(*Gate).ReadBody`, `(*Gate).Check(r, route, body) (*Release, *Denial)` | The middleware's two steps, for other routers. Exactly one result is non-nil. |
-| `Release`, `(*Release).Request(retry)` | The stored action and its receipt; `Request` rebuilds it as an `*http.Request` to execute. |
+| `Release`, `(*Release).Request(retry)` | The stored action and its receipt; `Request` rebuilds it as an `*http.Request` to execute. `Passed` is true when a `WhenSuspected` route let the request through without asking (no receipt); `Score` and `Reasons` say why. |
 | `gate.Released(ctx) *Release` | The release a handler is running under, or nil when it was not reached through the gate. |
-| `Route` | `Require` (a `Requirement`) and `Summarize(r, body) (Summary, error)`, run on every attempt. |
+| `Route` | `Require` (a `Requirement`), `Summarize(r, body) (Summary, error)` (run on every attempt), `BindHeaders`, `When` (`WhenAlways`, the default, or `WhenSuspected`) and `Threshold` (1 to 100, default `DefaultThreshold`, 50). |
+| `Evidence`, `Scorer`, `DefaultScorer`, `RiskSource`, `Verdict` | Asking only when a request looks automated: the page's observations, the function that scores them (0 to 100), and outside score sources. See [when to ask](../how-it-works/when-to-ask.md). |
+| `HeaderEvidence`, `HeaderCaptcha`, `HeaderApproval`, `HeaderReceipt` | The wire contract's header names. |
 | `Requirement` | `Tier` and `VerifiedSeparation`. |
-| `Summary`, `Field` | `Verb`, `Risk`, `Site`, `Fields`: what the person sees, built on the server. |
+| `Summary`, `Field` | `Message`, `Risk`, `Site`, `Fields`: what the person sees, built on the server. |
 | `Tier` | `TierFriction` (1), `TierPresence` (2), `TierPresenceDisplay` (3). |
 | `Grade`, `Assurance` | `Tier` with `Binding`, `Separation`, `Display`: `Verified`, `Asserted` or `AssuranceNone`. |
 | `Identity`, `IdentityFunc` | `Subject`, `DisplayName`, `AuthTime`: your sign-in tells the gate who is asking. |
@@ -62,6 +64,8 @@ go get github.com/cB-Sigma/wetsign@v0.1.0
 | `proxy` | `proxy.New(proxy.Config)`: the in-path reverse proxy. `Route` (`Pattern`, `Require`, `Summary`), `NewTable`, `Unclean`. The gate must be built with `Mode: gate.ModeProxy`. |
 | `authorizer` | `authorizer.New(authorizer.Config)`: the check endpoint for Envoy or Traefik. The gate must be built with `Mode: gate.ModeAuthorizer`. |
 | `summary` | `summary.Compile(Template, wildcards...)`: the strict template summaries the YAML routes use; `StrictJSON`. |
+| `score/recaptcha`, `score/turnstile`, `score/hcaptcha` | `gate.RiskSource` implementations for the CAPTCHA services. Experimental ([CAPTCHA scores](../integrations/captcha-scores.md)). |
+| `engine` | The gate as a local service for libraries in other languages (the Node module). Not for direct use. |
 | `release` | `release.Verify(r, body, release.Options)`: for the application behind `wetsign proxy`, checks the gate's signature and that the receipt describes this request. |
 | `httpsig` | RFC 9421 signing and verification in wetsign's narrow profile (Ed25519, RFC 9530 `Content-Digest`). `NewKey`, `LoadKey`, `Sign`, `Verify`. For receivers of the bring-your-own, OTP sender and audit webhook calls. |
 
@@ -80,16 +84,23 @@ if err != nil {
 }
 mux := http.NewServeMux()
 mux.Handle("/.wetsign/", g.Handler())
-mux.Handle("POST /api/pay", g.Guard(gate.Route{
+mux.Handle("DELETE /api/projects/{id}", g.Guard(gate.Route{
 	Require: gate.Requirement{Tier: gate.TierFriction},
 	Summarize: func(r *http.Request, body []byte) (gate.Summary, error) {
-		f, err := url.ParseQuery(string(body))
-		if err != nil {
+		return gate.Summary{Message: "Delete project " + r.PathValue("id") + " permanently", Risk: "delete"}, nil
+	},
+})(http.HandlerFunc(deleteProject)))
+mux.Handle("POST /api/admins", g.Guard(gate.Route{
+	Require: gate.Requirement{Tier: gate.TierFriction},
+	When:    gate.WhenSuspected, // ask only when the request looks automated
+	Summarize: func(r *http.Request, body []byte) (gate.Summary, error) {
+		var in struct{ Email string `json:"email"` }
+		if err := json.Unmarshal(body, &in); err != nil { // the same bytes your handler will read
 			return gate.Summary{}, err
 		}
-		return gate.Summary{Verb: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
+		return gate.Summary{Message: "Add " + in.Email + " as an admin", Risk: "change"}, nil
 	},
-})(http.HandlerFunc(pay)))
+})(http.HandlerFunc(addAdmin)))
 ```
 
 With more than one replica, add a shared `Store` (and Postgres credentials for the built-in approver), a stable

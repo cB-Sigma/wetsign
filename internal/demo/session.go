@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	cookieName = "seva_session"
+	cookieName = "driftwood_session"
 	sessionTTL = 8 * time.Hour
 )
 
@@ -31,7 +31,7 @@ type session struct {
 
 func (s *Server) mac(payload string) []byte {
 	m := hmac.New(sha256.New, s.cookieKey)
-	m.Write([]byte("seva-session-v1\x00" + payload))
+	m.Write([]byte("driftwood-session-v1\x00" + payload))
 	return m.Sum(nil)
 }
 

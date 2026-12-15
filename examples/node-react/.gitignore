@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Written by npm run test:e2e: screenshots, and what the server printed when a scenario failed.
+test/out/
+docs/*.png

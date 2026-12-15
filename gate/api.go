@@ -60,9 +60,15 @@ type Release struct {
 	// Body is the stored body. It is nil in authorizer mode, where the proxy forwards the bytes itself and the
 	// gate has only compared digests.
 	Body []byte
-	// Receipt is the compact signed receipt; Claims is its payload.
+	// Receipt is the compact signed receipt; Claims is its payload. Both are empty when Passed is true.
 	Receipt string
 	Claims  receipt.Receipt
+	// Passed is true when the route asks only for requests that look automated and this one did not: nobody was
+	// asked, there is no receipt, and the values above are the request's own.
+	Passed bool
+	// Score and Reasons are the server's reading of the request's evidence, when the route looked at it.
+	Score   int
+	Reasons []string
 }
 
 type problem struct {
@@ -160,7 +166,24 @@ func (g *Gate) Check(r *http.Request, route Route, body []byte) (*Release, *Deni
 	}
 	tokens := r.Header.Values(HeaderApproval)
 	if len(tokens) == 0 {
-		a, err := g.challenge(ctx, r, route, id, body, g.cfg.Mode != ModeAuthorizer)
+		// On an ask-when-suspected route, the score that made the gate ask is kept with the approval, for the
+		// audit stream and the application. It is never sent to the page.
+		var asked *Verdict
+		if route.When == WhenSuspected {
+			if !route.valid() {
+				return nil, g.denial(refuse(http.StatusForbidden, "misconfigured", "this route has no valid approval requirement"))
+			}
+			v, ok := g.passes(ctx, r, route, id)
+			asked = &v
+			if ok {
+				return &Release{
+					Method: strings.ToUpper(r.Method), Host: strings.ToLower(r.Host), Path: r.URL.EscapedPath(), Query: r.URL.RawQuery,
+					ContentType: r.Header.Get("Content-Type"), ContentEncoding: r.Header.Get("Content-Encoding"), Body: body,
+					Passed: true, Score: v.Score, Reasons: v.Reasons,
+				}, nil
+			}
+		}
+		a, err := g.challenge(ctx, r, route, id, body, g.cfg.Mode != ModeAuthorizer, asked)
 		if err != nil {
 			return nil, g.denial(err)
 		}
@@ -174,11 +197,15 @@ func (g *Gate) Check(r *http.Request, route Route, body []byte) (*Release, *Deni
 		return nil, g.denial(err)
 	}
 	a := rel.approval
-	return &Release{
+	out := &Release{
 		Method: a.Action.Method, Host: a.Action.Host, Path: a.Action.Path, Query: a.Action.Query,
 		ContentType: a.Action.ContentType, ContentEncoding: a.Action.ContentEncoding, Body: a.Body, Headers: a.Action.Headers,
 		Receipt: rel.receipt, Claims: rel.claims,
-	}, nil
+	}
+	if a.Asked != nil {
+		out.Score, out.Reasons = a.Asked.Score, a.Asked.Reasons
+	}
+	return out, nil
 }
 
 // ReadBody reads a request body up to the gate's limit. Over the limit it returns a Denial; the request is never
@@ -255,7 +282,12 @@ func (rel *Release) Request(retry *http.Request) *http.Request {
 	}
 	setOrDel(out.Header, "Content-Type", rel.ContentType)
 	setOrDel(out.Header, "Content-Encoding", rel.ContentEncoding)
-	out.Header.Set(HeaderReceipt, rel.Receipt)
+	out.Header.Del(HeaderReceipt)
+	out.Header.Del(HeaderEvidence)
+	out.Header.Del(HeaderCaptcha)
+	if rel.Receipt != "" {
+		out.Header.Set(HeaderReceipt, rel.Receipt)
+	}
 	out.Body = io.NopCloser(bytes.NewReader(rel.Body))
 	out.ContentLength = int64(len(rel.Body))
 	out.TransferEncoding = nil
@@ -299,6 +331,7 @@ func (g *Gate) routes() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+p+"wetsign.js", g.serveScript)
 	mux.HandleFunc("GET "+p+"keys", g.serveKeys)
+	mux.HandleFunc("POST "+p+"evidence/token", g.apiEvidenceToken)
 	mux.HandleFunc("GET "+p+"approvals/{id}", g.apiStatus)
 	mux.HandleFunc("POST "+p+"approvals/{id}/start", g.apiStart)
 	mux.HandleFunc("POST "+p+"approvals/{id}/complete", g.apiComplete)
