@@ -1,0 +1,48 @@
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import type { WetsignError } from './errors.js';
+
+/** What a completed action looked like, for WetsignProvider's onApproved. */
+export interface ApprovedInfo {
+  /** The URL the request was sent to. */
+  url: string;
+  /** The request's method, in capitals. */
+  method: string;
+}
+
+export interface WetsignSettings {
+  /** Where the server's wetsign endpoints live. Defaults to what the server says, then "/.wetsign/". */
+  endpoint?: string;
+  /** Your page for setting up approvals (the one with <WetsignEnroll>). The approval window links to it. */
+  enrollUrl?: string;
+  /** Called after a person approved an action and it went through. */
+  onApproved?: (response: Response, info: ApprovedInfo) => void;
+  /** Called when an action did not happen: cancelled, refused by the server, or not sent. */
+  onRefused?: (error: WetsignError) => void;
+  /** The fetch to use instead of the global one. */
+  fetch?: typeof fetch;
+}
+
+export interface WetsignProviderProps extends WetsignSettings {
+  children?: ReactNode;
+}
+
+const NONE: WetsignSettings = {};
+
+const SettingsContext = createContext<WetsignSettings>(NONE);
+
+/**
+ * Settings shared by every wetsign hook and component below it. Optional: without it, everything uses the
+ * defaults.
+ */
+export function WetsignProvider({ endpoint, enrollUrl, onApproved, onRefused, fetch, children }: WetsignProviderProps) {
+  const value = useMemo<WetsignSettings>(
+    () => ({ endpoint, enrollUrl, onApproved, onRefused, fetch }),
+    [endpoint, enrollUrl, onApproved, onRefused, fetch],
+  );
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
+}
+
+/** The settings from the nearest WetsignProvider, or the defaults. */
+export function useWetsignSettings(): WetsignSettings {
+  return useContext(SettingsContext);
+}
