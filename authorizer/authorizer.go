@@ -1,6 +1,10 @@
 // Package authorizer is the external-authorizer deployment mode, for proxies whose authorization hook can show
 // the gate the request body: Envoy ext_authz (HTTP service, with_request_body) and Traefik ForwardAuth
-// (forwardBody).
+// (forwardBody, Traefik 3.3 or later).
+//
+// The proxy, not the gate, forwards the request, so the proxy must be set to remove a client-supplied
+// Wetsign-Receipt and the spent Wetsign-Approval header; neither Envoy nor Traefik does so by default. The
+// examples directory has the settings that were tested.
 //
 // It is the weakest of the three modes and says so in every receipt. The hook is a synchronous allow or deny, so
 // the gate cannot forward its stored copy: on the retry it compares the digest of what the proxy shows it with

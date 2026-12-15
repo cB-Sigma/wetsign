@@ -355,7 +355,7 @@ deny. So the first attempt is always refused and the browser sends the request a
 | `authorizer` | is consulted by a proxy that shows it the body | The gate compares digests; the proxy forwards the bytes itself. The guarantee rests on the proxy sending the authorizer the same bytes it forwards. |
 
 Authorizer mode is only possible where the hook shows the authorizer the request body (Envoy `ext_authz` with
-`with_request_body`, Traefik ForwardAuth with `forwardBody`). The authorizer MUST refuse a body it was shown
+`with_request_body`; Traefik ForwardAuth with `forwardBody`, which exists from Traefik 3.3). The authorizer MUST refuse a body it was shown
 only in part. Hooks that do not send the body cannot be used; such proxies route gated paths to a gate in
 `proxy` mode.
 
@@ -387,7 +387,9 @@ query, body digest) refuses anything that went around the gate. Without that che
 reachable through the gate" is a promise made by the network.
 
 A gate MUST remove `Wetsign-Receipt`, `Wetsign-Approval`, `Signature`, `Signature-Input` and `Content-Digest`
-from every client request it passes on.
+from every client request it passes on. In `authorizer` mode the gate forwards nothing itself, so the proxy MUST
+be configured to remove `Wetsign-Receipt` from client requests and `Wetsign-Approval` from what it forwards;
+tested proxies do neither by default.
 
 ## 10. Bring-your-own approver
 
