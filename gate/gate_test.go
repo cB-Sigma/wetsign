@@ -829,6 +829,16 @@ func TestAskOnlyWhenARequestLooksAutomated(t *testing.T) {
 			h.clk.add(5 * time.Second)
 			return []string{HeaderEvidence, e}
 		},
+		"the decoy control was pressed": func() []string {
+			e := h.evidence("alice", map[string]bool{"decoy_pressed": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
+		"the trap instruction was followed": func() []string {
+			e := h.evidence("alice", map[string]bool{"trap_instruction": true}, human)
+			h.clk.add(5 * time.Second)
+			return []string{HeaderEvidence, e}
+		},
 		"two partial signals": func() []string {
 			e := h.evidence("alice", map[string]bool{"click_without_pointer": true, "text_without_keys": true}, human)
 			h.clk.add(5 * time.Second)

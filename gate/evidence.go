@@ -34,7 +34,8 @@ type Evidence struct {
 	// Token is the one-time page token the gate issued to this session.
 	Token string `json:"token"`
 	// Signals are observations that are true, by name: "webdriver", "untrusted_event", "agent_marker",
-	// "click_without_pointer", "text_without_keys", "pointer_teleport", "multi_char_key".
+	// "trap_instruction", "decoy_pressed", "self_identified", "click_without_pointer", "text_without_keys",
+	// "pointer_teleport", "multi_char_key", "hold_skipped".
 	Signals map[string]bool `json:"signals"`
 	// Counts are how much ordinary interaction the page saw: "pointer_moves", "key_downs", "touches".
 	Counts map[string]int `json:"counts"`
@@ -55,8 +56,15 @@ type Scorer func(e Evidence, tokenAge time.Duration) (score int, reasons []strin
 // Signals that settle it alone, and signals that need company. With the default threshold of 50, one of the
 // first kind or two of the second make a request "suspected".
 var (
-	decisive = map[string]bool{"webdriver": true, "untrusted_event": true, "agent_marker": true}
-	partial  = map[string]bool{"click_without_pointer": true, "text_without_keys": true, "pointer_teleport": true, "multi_char_key": true}
+	// webdriver, untrusted_event, agent_marker: the browser or the page shows automation directly.
+	// trap_instruction, decoy_pressed: something followed an instruction, or pressed a control, that no person
+	// is shown. self_identified: it said so.
+	decisive = map[string]bool{"webdriver": true, "untrusted_event": true, "agent_marker": true,
+		"trap_instruction": true, "decoy_pressed": true, "self_identified": true}
+	// Shapes of input that programs produce, and that assistive technology, password managers and touch
+	// devices can produce too. hold_skipped: a press-and-hold control was given a quick single press.
+	partial = map[string]bool{"click_without_pointer": true, "text_without_keys": true, "pointer_teleport": true,
+		"multi_char_key": true, "hold_skipped": true}
 )
 
 // DefaultScorer is the built-in scoring. Signals it does not know still count for something: an observation the
