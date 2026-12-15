@@ -115,7 +115,7 @@ async function signIn(page, name) {
 
 async function addPasskey(page) {
   await page.goto('/security');
-  await page.getByRole('button', { name: 'Add a passkey on this device' }).click();
+  await page.getByRole('button', { name: 'Add a passkey on this computer' }).click();
   await page.getByText('Your passkey was added.').waitFor();
   await page.getByRole('button', { name: /^Remove passkey: / }).waitFor();
 }
@@ -162,7 +162,8 @@ async function enrolPhone(desktop, phone) {
   assert(typeof url === 'string' && url.includes('/x/builtin/phone#e.'), `phone enrolment URL: ${url}`);
   await page.getByRole('img', { name: 'QR code to add your phone' }).waitFor();
   await phoneOpen(phone, url);
-  await phone.page.getByRole('button', { name: 'Add this phone as an approver' }).click();
+  await phone.page.getByRole('button', { name: 'Add this phone' }).click();
+  await phone.page.getByRole('heading', { name: 'Phone added' }).waitFor();
   await phone.page.getByText('This phone was added.').waitFor();
   await page.getByText('Your phone was added.').waitFor();
   await page.getByRole('button', { name: /^Remove phone: / }).waitFor();
@@ -204,7 +205,7 @@ scenario('passkey: sign in, add a passkey, pay once', async (t) => {
   await dlg.waitFor();
   eq(await dialogFields(dlg), ['Payee', 'Acme Ltd', 'Amount', '₹5,000'], 'dialog fields');
   const text = await dlg.textContent();
-  for (const s of ['Seva demo portal', 'Required: Confirm on this device', 'This step must be completed by a person.']) {
+  for (const s of ['Seva demo portal', 'This action needs a passkey on this computer, or a stronger way to approve.', 'This step must be completed by a person.']) {
     assert(text.includes(s), `dialog lacks "${s}"`);
   }
   const approve = dlg.getByRole('button', { name: /^Approve with passkey: / });
@@ -278,7 +279,8 @@ scenario('phone: enrol a phone, file on the desktop, approve on the phone', asyn
   eq(await phone.page.locator('#fields').locator('dt, dd').allTextContents(), await dialogFields(dlg), 'phone and desktop show the same fields');
   eq(await dialogFields(dlg), ['Form', 'GSTR-3B (Monthly summary return)', 'Period', 'November 2026', 'Tax payable', '₹1,200'], 'filing fields');
   await phone.page.getByRole('button', { name: 'Approve: Submit GSTR-3B for 2026-11' }).click();
-  await phone.page.getByText('Approved. Go back to your computer to finish.').waitFor();
+  await phone.page.getByRole('heading', { name: 'Approved', exact: true }).waitFor();
+  await phone.page.getByText('Go back to your computer.').waitFor();
   // The desktop finishes by itself.
   await resultText(desktop.page, 'filing', /^Submitted GSTR-3B for 2026-11 — approved with phone, tier 3$/, 'the filing');
   const st = await state(desktop.page);
@@ -294,7 +296,8 @@ scenario('phone refuse: a refusal on the phone is reported and nothing happens',
   const { dlg, url } = await fileWithPhone(desktop);
   await phoneOpen(phone, url);
   await phone.page.getByRole('button', { name: 'Refuse' }).click();
-  await phone.page.getByText('Refused. Nothing was done.').waitFor();
+  await phone.page.getByRole('heading', { name: 'Refused', exact: true }).waitFor();
+  await phone.page.getByText('Nothing was done.').waitFor();
   await dlg.getByRole('alert').filter({ hasText: 'Refused on your phone. Nothing was done.' }).waitFor();
   await dlg.getByRole('button', { name: 'Close' }).click();
   await resultText(desktop.page, 'filing', /^Refused \(denied\)/, 'the refusal on the page');

@@ -248,39 +248,127 @@
   var baseCSS = `
 :host {
   color-scheme: light dark;
-  --_accent: var(--wetsign-accent, #0b57d0);
-  --_accent-fg: var(--wetsign-accent-text, #fff);
-  --_bg: var(--wetsign-background, Canvas);
-  --_fg: var(--wetsign-text, CanvasText);
-  --_muted: var(--wetsign-muted, GrayText);
-  --_border: var(--wetsign-border, color-mix(in srgb, CanvasText 25%, transparent));
-  --_danger: var(--wetsign-danger, #b3261e);
-  --_radius: var(--wetsign-radius, 8px);
-  font-family: var(--wetsign-font, system-ui, sans-serif);
+  --_l-accent: #0b57d0; --_l-accent-fg: #ffffff; --_l-bg: #ffffff; --_l-surface: #f4f6f8; --_l-fg: #1a1c1e;
+  --_l-muted: #545b63; --_l-border: #c9ced4; --_l-danger: #b3261e; --_l-warning: #8a4600; --_l-success: #146c2e;
+  --_d-accent: #a8c7fa; --_d-accent-fg: #062e6f; --_d-bg: #1e2124; --_d-surface: #2a2e33; --_d-fg: #e8eaed;
+  --_d-muted: #aab1ba; --_d-border: #4a5058; --_d-danger: #ffb4ab; --_d-warning: #ffb871; --_d-success: #7fd99a;
+  --_accent: var(--wetsign-accent, var(--_l-accent));
+  --_accent-fg: var(--wetsign-accent-text, var(--_l-accent-fg));
+  --_bg: var(--wetsign-background, var(--_l-bg));
+  --_surface: var(--wetsign-surface, var(--_l-surface));
+  --_fg: var(--wetsign-text, var(--_l-fg));
+  --_muted: var(--wetsign-muted, var(--_l-muted));
+  --_border: var(--wetsign-border, var(--_l-border));
+  --_danger: var(--wetsign-danger, var(--_l-danger));
+  --_warning: var(--wetsign-warning, var(--_l-warning));
+  --_success: var(--wetsign-success, var(--_l-success));
+  --_radius: var(--wetsign-radius, 12px);
+  font-family: var(--wetsign-font, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+  line-height: 1.45;
+  color: var(--_fg);
 }
+@media (prefers-color-scheme: dark) {
+  :host {
+    --_accent: var(--wetsign-accent, var(--_d-accent));
+    --_accent-fg: var(--wetsign-accent-text, var(--_d-accent-fg));
+    --_bg: var(--wetsign-background, var(--_d-bg));
+    --_surface: var(--wetsign-surface, var(--_d-surface));
+    --_fg: var(--wetsign-text, var(--_d-fg));
+    --_muted: var(--wetsign-muted, var(--_d-muted));
+    --_border: var(--wetsign-border, var(--_d-border));
+    --_danger: var(--wetsign-danger, var(--_d-danger));
+    --_warning: var(--wetsign-warning, var(--_d-warning));
+    --_success: var(--wetsign-success, var(--_d-success));
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
 button {
   font: inherit;
-  padding: 0.55em 1em;
-  border-radius: var(--_radius);
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.6em 1.1em;
+  border-radius: calc(var(--_radius) * 0.75);
   border: 1px solid var(--_border);
   background: var(--_bg);
   color: var(--_fg);
   cursor: pointer;
-  text-align: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  text-align: center;
 }
-button.primary {
-  background: var(--_accent);
-  color: var(--_accent-fg);
-  border-color: var(--_accent);
+button:hover:not(:disabled) { background: var(--_surface); }
+button.primary { background: var(--_accent); color: var(--_accent-fg); border-color: var(--_accent); }
+button.primary:hover:not(:disabled) { background: var(--_accent); filter: brightness(1.08); }
+button.quiet { border-color: transparent; background: transparent; color: var(--_accent); padding-inline: 0.6em; }
+button.danger { color: var(--_danger); }
+button:disabled { cursor: not-allowed; opacity: 0.6; }
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 3px solid var(--_accent);
+  outline-offset: 2px;
 }
-button:disabled { opacity: 0.55; cursor: not-allowed; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--_accent); outline-offset: 2px; }
-a { color: var(--_accent); }
+a { color: var(--_accent); text-underline-offset: 0.15em; }
+p { margin: 0; }
 .muted { color: var(--_muted); }
 .error { color: var(--_danger); }
 [hidden] { display: none !important; }
-img.qr { display: block; width: 220px; height: 220px; background: #fff; padding: 8px; border-radius: var(--_radius); }
+svg.icon { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; }
+.spinner {
+  display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: wetsign-spin 0.8s linear infinite;
+}
+@keyframes wetsign-spin { to { transform: rotate(360deg); } }
+@keyframes wetsign-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; border-right-color: currentColor; border-style: dotted; }
+  * { transition: none !important; }
+}
+/* A QR code stays dark on white in both themes, so every camera can read it. */
+.qr-tile { background: #fff; padding: 12px; border-radius: var(--_radius); border: 1px solid var(--_border);
+  width: fit-content; line-height: 0; }
+img.qr { display: block; width: 200px; height: 200px; image-rendering: pixelated; image-rendering: crisp-edges; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
+  var SVG = "http://www.w3.org/2000/svg";
+  var ICONS = {
+    phone: [["rect", { x: "6.5", y: "2.5", width: "11", height: "19", rx: "2.5" }], ["path", { d: "M10.5 18.5h3" }]],
+    key: [["path", { d: "M9 2.5h6v6.5H9z" }], ["rect", { x: "6", y: "9", width: "12", height: "12.5", rx: "3" }], ["circle", { cx: "12", cy: "15.25", r: "2.25" }]],
+    laptop: [["rect", { x: "4", y: "4.5", width: "16", height: "11", rx: "1.5" }], ["path", { d: "M2 19.5h20" }], ["path", { d: "M10 12.5l1.5 1.2 2.6-3.2" }]],
+    message: [["path", { d: "M4 5h16v11H9.5L5 19.5V16H4z" }], ["path", { d: "M8 10.5h.01M12 10.5h.01M16 10.5h.01" }]],
+    window: [["rect", { x: "3", y: "4", width: "18", height: "16", rx: "2" }], ["path", { d: "M3 9h18" }]],
+    shield: [["path", { d: "M12 2.8l7.5 2.9v5.6c0 4.6-3.1 8.4-7.5 10-4.4-1.6-7.5-5.4-7.5-10V5.7z" }], ["path", { d: "M8.8 12l2.2 2.2 4.2-4.4" }]],
+    person: [["circle", { cx: "12", cy: "8", r: "3.5" }], ["path", { d: "M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" }]],
+    check: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M8 12.4l2.8 2.8L16.2 9.8" }]],
+    cross: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" }]],
+    clock: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M12 7.5V12l3 2" }]],
+    alert: [["path", { d: "M12 3.5L21.5 20h-19z" }], ["path", { d: "M12 10v4.5M12 17.3v.2" }]],
+    info: [["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M12 11v5.5M12 7.8v.2" }]],
+    chevron: [["path", { d: "M9.5 6l6 6-6 6" }]],
+    back: [["path", { d: "M14.5 6l-6 6 6 6" }]],
+    plus: [["path", { d: "M12 5v14M5 12h14" }]]
+  };
+  function icon(name) {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "icon icon-" + name);
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    for (const [tag, attrs] of ICONS[name]) {
+      const el = document.createElementNS(SVG, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.append(el);
+    }
+    return svg;
+  }
+  function spinner() {
+    const s = document.createElement("span");
+    s.className = "spinner";
+    s.setAttribute("aria-hidden", "true");
+    return s;
+  }
 
   // src/webauthn.ts
   function descriptor(c) {
@@ -342,42 +430,84 @@ img.qr { display: block; width: 220px; height: 220px; background: #fff; padding:
 
   // src/dialog.ts
   var TIER_WORDS = {
-    1: "Confirm on this device",
-    2: "Touch your security key",
-    3: "Approve on your phone"
+    1: "a passkey on this computer, or a stronger way to approve",
+    2: "a security key, or a stronger way to approve",
+    3: "your phone"
   };
   var ADVISORY = "This step must be completed by a person.";
   var POLL_MS = 1500;
+  var URGENT_SECONDS = 30;
   var SVG_START = /^\s*<svg[\s>]/;
   var CODE_REJECTED = "That code was not accepted. Check the message and try again.";
+  var START_AGAIN = "If you still want to do this, start it again.";
   function wantsCode(client) {
     return !!client && typeof client === "object" && client.input === "code";
   }
-  function approveName(a, message) {
-    let prefix;
+  function approvePrefix(a) {
     switch (a.kind) {
       case "webauthn":
-        prefix = "Approve with passkey";
-        break;
+        return "Approve with passkey";
       case "webauthn-key":
-        prefix = "Approve with security key";
-        break;
+        return "Approve with security key";
       case "phone":
-        prefix = "Approve on your phone";
-        break;
+        return "Approve on your phone";
       default:
-        prefix = "Approve with " + (a.label || a.kind);
+        return "Approve with " + (a.label || a.kind);
     }
-    return prefix + ": " + message;
+  }
+  function approveName(a, message) {
+    return approvePrefix(a) + ": " + message;
+  }
+  function approveHelp(kind) {
+    switch (kind) {
+      case "webauthn":
+        return "Use the passkey on this computer: your fingerprint, face or screen lock.";
+      case "webauthn-key":
+        return "Insert or tap your security key, then touch it.";
+      case "phone":
+        return "Scan a code, then confirm with your fingerprint or face on your phone.";
+      case "oidc":
+        return "Sign in again in a new window.";
+      default:
+        return "Follow the steps that appear next.";
+    }
+  }
+  function kindIcon(kind) {
+    switch (kind) {
+      case "webauthn":
+        return "laptop";
+      case "webauthn-key":
+        return "key";
+      case "phone":
+        return "phone";
+      case "oidc":
+        return "window";
+      case "otp":
+        return "message";
+      default:
+        return "shield";
+    }
+  }
+  function setUpName(a) {
+    switch (a.kind) {
+      case "webauthn":
+        return "Set up a passkey (opens in a new tab)";
+      case "webauthn-key":
+        return "Set up a security key (opens in a new tab)";
+      case "phone":
+        return "Set up your phone (opens in a new tab)";
+      default:
+        return "Set up " + (a.label || a.kind) + " (opens in a new tab)";
+    }
   }
   function notReadyHint(kind) {
     switch (kind) {
       case "webauthn":
-        return "Not ready: no passkey is set up for your account, or a new one is still in its waiting period.";
+        return "No passkey set up yet, or a new one is not ready yet.";
       case "webauthn-key":
-        return "Not ready: no security key is set up for your account, or a new one is still in its waiting period.";
+        return "No security key set up yet, or a new one is not ready yet.";
       case "phone":
-        return "Not ready: no phone is set up for your account, or a new one is still in its waiting period.";
+        return "No phone set up yet, or a new one is not ready yet.";
       default:
         return "Not available for your account.";
     }
@@ -386,11 +516,11 @@ img.qr { display: block; width: 220px; height: 220px; background: #fff; padding:
     if (!(e instanceof WetsignError)) return "Something went wrong. Nothing was done.";
     switch (e.code) {
       case "not_enrolled":
-        return "This way of approving is not set up for your account yet.";
+        return "This way to approve is not set up for your account yet. Choose another way, or set it up first.";
       case "cooling_down":
-        return "Your new credential cannot approve yet: it is still in its waiting period.";
+        return "This way to approve was added recently and cannot approve yet. Choose another way, or try again later.";
       case "tier_too_low":
-        return "This way of approving is not strong enough for this action.";
+        return "This way to approve is not strong enough for this action. Choose a stronger way.";
       case "attempt_rejected":
         return "That approval was not accepted. Nothing was done; you can try again.";
       case "denied":
@@ -405,63 +535,140 @@ img.qr { display: block; width: 220px; height: 220px; background: #fff; padding:
   }
   var css = baseCSS + `
 dialog {
-  box-sizing: border-box;
-  width: min(34rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
+  width: min(32rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
   overflow: auto;
-  padding: 1.25rem 1.5rem;
+  padding: 0;
   border: 1px solid var(--_border);
   border-radius: calc(var(--_radius) * 1.5);
   background: var(--_bg);
   color: var(--_fg);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12);
+  overscroll-behavior: contain;
 }
-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
-.site { margin: 0; font-size: 0.9em; color: var(--_muted); }
-h2 { margin: 0.25rem 0 0.75rem; font-size: 1.35em; line-height: 1.25; }
+dialog::backdrop { background: rgb(15 18 22 / 0.55); }
+.body { display: flex; flex-direction: column; gap: 1.25rem; padding: 1.5rem 1.5rem 1.25rem; }
+.site { display: flex; align-items: center; gap: 0.45rem; font-size: 0.875rem; color: var(--_muted); }
+.site .icon { color: var(--_accent); }
+.site-name { font-weight: 600; color: var(--_fg); overflow-wrap: anywhere; }
+h2 { margin: 0.4rem 0 0; font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 h2:focus { outline: none; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0 0 0.75rem; }
-dt { color: var(--_muted); }
-dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.tier { margin: 0 0 0.25rem; }
-.advisory { margin: 0 0 1rem; font-weight: 600; }
-ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-li button { width: 100%; }
-.hint { display: block; font-size: 0.85em; color: var(--_muted); margin-top: 0.2rem; }
-.status:empty { display: none; }
-.status { margin: 0.75rem 0 0; }
-.footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; flex-wrap: wrap; }
-.countdown { font-size: 0.9em; color: var(--_muted); font-variant-numeric: tabular-nums; }
-.screen > * + * { margin-top: 0.75rem; }
-.screen p { margin-bottom: 0; }
-.code-form { display: grid; gap: 0.5rem; }
+h3 { margin: 0; font-size: 1rem; line-height: 1.3; }
+.details {
+  display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr; margin: 0;
+  background: var(--_surface); border-radius: var(--_radius); padding: 0.25rem 1rem;
+}
+.details dt, .details dd { padding: 0.6rem 0; border-top: 1px solid var(--_border); }
+.details dt:first-of-type, .details dd:first-of-type { border-top: 0; }
+.details dt { color: var(--_muted); padding-right: 1rem; }
+.details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.status {
+  display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.75rem 1rem;
+  border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_surface);
+}
+.status .icon, .status .spinner { margin-top: 0.15em; }
+.status.error, .status.final { color: var(--_fg); border-color: var(--_danger); }
+.status.error .icon, .status.final .icon { color: var(--_danger); }
+.status.final { font-weight: 600; }
+.status.progress { border-color: transparent; background: transparent; padding: 0; color: var(--_muted); }
+.status.progress .spinner { color: var(--_accent); }
+.status.success .icon { color: var(--_success); }
+/* Choice: a refusal shows above the ways to approve; progress shows under what the person is looking at. */
+.mode-choice .status, .mode-final .status { order: 2; }
+.screen { order: 3; display: flex; flex-direction: column; gap: 0.75rem; }
+.mode-progress .status { order: 4; }
+.advisory { order: 6; display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; color: var(--_muted); }
+.advisory .icon { width: 1.1em; height: 1.1em; }
+.ways-head { display: flex; flex-direction: column; gap: 0.15rem; }
+.tier { font-size: 0.875rem; color: var(--_muted); }
+ul.options { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+button.option {
+  width: 100%; min-height: 4rem; padding: 0.75rem 1rem; gap: 0.9rem; justify-content: flex-start; text-align: start;
+  font-weight: 400; border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_bg);
+}
+button.option:hover:not(:disabled) { border-color: var(--_accent); background: var(--_surface); }
+button.option.first { border: 2px solid var(--_accent); padding: calc(0.75rem - 1px) calc(1rem - 1px); }
+.opt-icon {
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%;
+  background: var(--_surface); color: var(--_accent);
+}
+button.option.first .opt-icon { background: var(--_accent); color: var(--_accent-fg); }
+.opt-text { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
+.opt-title { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.opt-help { font-size: 0.875rem; color: var(--_muted); }
+.badge {
+  font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px;
+  border: 1px solid var(--_accent); color: var(--_accent);
+}
+.chev { color: var(--_muted); }
+li.unavailable {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.25rem 1rem 0.25rem 0;
+  border: 1px dashed var(--_border); border-radius: var(--_radius);
+}
+li.unavailable button.option { flex: 1 1 14rem; width: auto; border: 0; background: transparent; opacity: 1; color: var(--_muted); }
+li.unavailable .opt-icon { color: var(--_muted); }
+li.unavailable .opt-title { color: var(--_fg); font-weight: 600; }
+li.unavailable a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.25rem; margin-left: auto; }
+.empty { color: var(--_fg); }
+.progress-head { display: flex; gap: 0.9rem; align-items: flex-start; }
+.progress-head .opt-icon { background: var(--_accent); color: var(--_accent-fg); }
+.progress-head .opt-text p { color: var(--_muted); }
+.qr-view { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 0.6rem; flex: 1 1 12rem; }
+ol.steps li { counter-increment: step; display: flex; gap: 0.6rem; align-items: baseline; font-size: 0.9375rem; }
+ol.steps li::before {
+  content: counter(step); flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem;
+  border-radius: 50%; background: var(--_surface); border: 1px solid var(--_border); font-size: 0.8125rem; font-weight: 700;
+}
+.back { order: 5; align-self: flex-start; margin-top: -0.5rem; }
+.next { color: var(--_fg); }
+.oob { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+.oob dt { color: var(--_muted); }
+.oob dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.code-form { display: flex; flex-direction: column; gap: 0.5rem; }
 .code-form label { font-weight: 600; }
 .code-form input {
-  font: inherit;
-  font-size: 1.4em;
-  letter-spacing: 0.2em;
-  font-variant-numeric: tabular-nums;
-  width: 12ch;
-  padding: 0.35em 0.5em;
-  border: 1px solid var(--_border);
-  border-radius: var(--_radius);
-  background: var(--_bg);
-  color: var(--_fg);
+  font: inherit; font-size: 1.5rem; letter-spacing: 0.25em; font-variant-numeric: tabular-nums;
+  width: min(14ch, 100%); min-height: 48px; padding: 0.3em 0.5em;
+  border: 1px solid var(--_border); border-radius: calc(var(--_radius) * 0.75); background: var(--_bg); color: var(--_fg);
 }
-.code-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.code-form input[aria-invalid="true"] { border-color: var(--_danger); }
+.code-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.25rem; }
 .code-error:empty { display: none; }
-.code-error { margin: 0; }
+.code-error { font-size: 0.9375rem; display: flex; gap: 0.4rem; align-items: flex-start; }
+.code-error .icon { margin-top: 0.1em; }
+.footer {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.75rem 1.5rem; border-top: 1px solid var(--_border); background: var(--_surface);
+}
+.countdown { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--_muted); font-variant-numeric: tabular-nums; }
+.countdown:empty { display: none; }
+.countdown.urgent { color: var(--_warning); font-weight: 700; }
+.footer button { margin-left: auto; }
+@media (max-width: 30rem) {
+  dialog {
+    width: 100vw; margin: auto 0 0; max-height: 94dvh;
+    border-radius: calc(var(--_radius) * 1.5) calc(var(--_radius) * 1.5) 0 0; border-bottom: 0;
+  }
+  .body { padding: 1.25rem 1rem 1rem; gap: 1rem; }
+  .footer { padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); }
+  h2 { font-size: 1.375rem; }
+  .qr-view { justify-content: center; }
+}
 `;
+  var STATUS_ICON = { info: "info", error: "alert", success: "check", final: "cross" };
   var WetsignDialog = class extends HTMLElement {
     #dialog;
+    #body;
     #site;
     #message;
     #fields;
-    #tier;
     #screen;
     #status;
     #countdown;
     #cancel;
+    #back;
     #approval;
     #client;
     #enrollUrl = "";
@@ -475,26 +682,36 @@ li button { width: 100%; }
       super();
       const root = this.attachShadow({ mode: "open" });
       applyStyles(root, css);
-      this.#site = h("p", { class: "site", id: "wetsign-site" });
+      this.#site = h("span", { class: "site-name", id: "wetsign-site-name" });
       this.#message = h("h2", { id: "wetsign-message", tabindex: "-1", autofocus: true });
-      this.#fields = h("dl", { id: "wetsign-fields" });
-      this.#tier = h("p", { class: "tier", id: "wetsign-tier" });
-      const advisory = h("p", { class: "advisory", id: "wetsign-advisory" }, ADVISORY);
+      this.#fields = h("dl", { class: "details", id: "wetsign-fields", "aria-label": "Details" });
+      const advisory = h("p", { class: "advisory" }, icon("person"), h("span", { id: "wetsign-advisory" }, ADVISORY));
       this.#screen = h("div", { class: "screen", id: "wetsign-screen" });
-      this.#status = h("p", { class: "status", id: "wetsign-status", role: "status", "aria-live": "polite" });
+      this.#status = h("p", { class: "status", id: "wetsign-status", role: "status", "aria-live": "polite", hidden: true });
       this.#countdown = h("span", { class: "countdown", id: "wetsign-countdown" });
-      this.#cancel = h("button", { type: "button", id: "wetsign-cancel" }, "Cancel: do nothing");
+      this.#cancel = h("button", { type: "button", id: "wetsign-cancel" });
       this.#cancel.addEventListener("click", () => void this.#onCancel());
+      this.#back = h("button", { type: "button", class: "quiet back", hidden: true }, icon("back"), "Choose another way");
+      this.#back.addEventListener("click", () => this.#showChoice());
+      this.#body = h(
+        "div",
+        { class: "body mode-choice" },
+        h(
+          "header",
+          {},
+          h("p", { class: "site", id: "wetsign-site" }, icon("shield"), h("span", {}, this.#site, " asks you to approve")),
+          this.#message
+        ),
+        this.#fields,
+        this.#status,
+        this.#screen,
+        this.#back,
+        advisory
+      );
       this.#dialog = h(
         "dialog",
         { "aria-labelledby": "wetsign-message", "aria-describedby": "wetsign-advisory" },
-        this.#site,
-        this.#message,
-        this.#fields,
-        this.#tier,
-        advisory,
-        this.#screen,
-        this.#status,
+        this.#body,
         h("div", { class: "footer" }, this.#countdown, this.#cancel)
       );
       this.#dialog.addEventListener("close", () => void this.#onCancel());
@@ -537,8 +754,16 @@ li button { width: 100%; }
         this.#fields.append(h("dt", {}, String(f.label)), h("dd", {}, String(f.value)));
       }
       this.#fields.hidden = !(s.fields && s.fields.length);
-      const words = TIER_WORDS[a.required?.tier] || "Approve";
-      this.#tier.textContent = "Required: " + words + (a.required?.verified_separation ? " (a registered, attested key)" : "");
+    }
+    /** "This action needs …", from the server's requirement. */
+    #needs(a) {
+      if (a.required?.verified_separation) return "This action needs a security key registered with this site.";
+      const words = TIER_WORDS[a.required?.tier];
+      return words ? "This action needs " + words + "." : "";
+    }
+    #mode(mode) {
+      this.#body.className = "body mode-" + mode;
+      this.#back.hidden = mode !== "progress";
     }
     #tick() {
       const a = this.#approval;
@@ -546,8 +771,15 @@ li button { width: 100%; }
       const left = Math.max(0, Math.round(a.expires_at - Date.now() / 1e3));
       const m = Math.floor(left / 60);
       const s = String(left % 60).padStart(2, "0");
-      this.#countdown.textContent = `Expires in ${m}:${s}`;
-      if (left <= 0) this.#showFinal({ message: "This approval expired. Nothing was done.", error: new WetsignError("expired", "The approval expired.") });
+      const urgent = left < URGENT_SECONDS;
+      const text = `Expires in ${m}:${s}`;
+      if (this.#countdown.textContent !== text) {
+        this.#countdown.replaceChildren(icon(urgent ? "alert" : "clock"), text);
+      }
+      this.#countdown.classList.toggle("urgent", urgent);
+      if (left <= 0) {
+        this.#showFinal({ message: "This approval expired. Nothing was done.", error: new WetsignError("expired", "The approval expired.") }, "clock");
+      }
     }
     #stopAttempt() {
       this.#attempt?.abort();
@@ -586,57 +818,93 @@ li button { width: 100%; }
       }
       this.#reject?.(new WetsignError("cancelled", "The approval was cancelled. Nothing was done."));
     }
-    #setStatus(text, error = false) {
-      this.#status.textContent = text;
-      this.#status.classList.toggle("error", error);
+    /** The one status line: a live region whose text is exactly the message, with an icon beside it. */
+    #setStatus(text, kind = "info", mark) {
+      this.#status.className = "status" + (kind ? " " + kind : "");
+      if (!text) {
+        this.#status.replaceChildren();
+        this.#status.hidden = true;
+        return;
+      }
+      const lead = kind === "progress" ? spinner() : icon(mark || STATUS_ICON[kind] || "info");
+      this.#status.replaceChildren(lead, h("span", {}, text));
+      this.#status.hidden = false;
     }
-    #showFinal(f) {
+    #cancelButton(final) {
+      this.#cancel.replaceChildren(final ? "Close" : "Cancel");
+      this.#cancel.className = final ? "primary" : "";
+      if (final) this.#cancel.removeAttribute("aria-label");
+      else this.#cancel.setAttribute("aria-label", "Cancel: do nothing");
+    }
+    #showFinal(f, mark = "cross") {
       if (this.#settled) return;
       this.#stopAttempt();
       if (this.#timer !== void 0) clearInterval(this.#timer);
       this.#timer = void 0;
       this.#final = f;
-      this.#screen.replaceChildren();
-      this.#countdown.textContent = "";
-      this.#setStatus(f.message, true);
+      this.#mode("final");
+      this.#screen.replaceChildren(h("p", { class: "next" }, START_AGAIN));
+      this.#countdown.replaceChildren();
+      this.#countdown.classList.remove("urgent");
+      this.#setStatus(f.message, "final", mark);
       this.#status.setAttribute("role", "alert");
-      this.#cancel.textContent = "Close";
+      this.#cancelButton(true);
       this.#cancel.focus();
     }
     #showChoice(note = "", error = false) {
       const a = this.#approval;
       if (!a || this.#settled || this.#final) return;
       this.#stopAttempt();
+      this.#mode("choice");
       this.#status.setAttribute("role", "status");
-      this.#cancel.textContent = "Cancel: do nothing";
-      const list = h("ul", { "aria-label": "Ways to approve" });
-      const usable = a.approvers.filter((x) => x.usable);
+      this.#cancelButton(false);
+      const usable = a.approvers.filter((x) => x.usable).sort((x, y) => (Number(y.tier) || 0) - (Number(x.tier) || 0));
       const unusable = a.approvers.filter((x) => !x.usable);
-      for (const ap of usable) {
-        const b = h("button", { type: "button", class: "primary", "data-approver": ap.id }, approveName(ap, a.summary.message));
+      const list = h("ul", { class: "options", "aria-labelledby": "wetsign-ways" });
+      usable.forEach((ap, i) => {
+        const first = i === 0 && usable.length > 1;
+        const title = h("span", { class: "opt-title" }, approvePrefix(ap));
+        if (first) title.append(h("span", { class: "badge" }, "Recommended"));
+        const b = h(
+          "button",
+          { type: "button", class: "option" + (i === 0 ? " first" : ""), "data-approver": ap.id, "aria-label": approveName(ap, a.summary.message) },
+          h("span", { class: "opt-icon" }, icon(kindIcon(ap.kind))),
+          h("span", { class: "opt-text" }, title, h("span", { class: "opt-help" }, approveHelp(ap.kind))),
+          h("span", { class: "chev" }, icon("chevron"))
+        );
         b.addEventListener("click", () => void this.#begin(ap));
         list.append(h("li", {}, b));
-      }
+      });
       for (const ap of unusable) {
         const hintId = "wetsign-hint-" + ap.id.replace(/[^A-Za-z0-9_-]/g, "_");
-        const b = h("button", { type: "button", disabled: true, "aria-describedby": hintId, "data-approver": ap.id }, approveName(ap, a.summary.message));
-        const hint = h("span", { class: "hint", id: hintId }, notReadyHint(ap.kind));
+        const b = h(
+          "button",
+          { type: "button", class: "option", disabled: true, "aria-describedby": hintId, "data-approver": ap.id, "aria-label": approveName(ap, a.summary.message) },
+          h("span", { class: "opt-icon" }, icon(kindIcon(ap.kind))),
+          h("span", { class: "opt-text" }, h("span", { class: "opt-title" }, approvePrefix(ap)), h("span", { class: "opt-help", id: hintId }, notReadyHint(ap.kind)))
+        );
+        const li = h("li", { class: "unavailable" }, b);
         if (this.#enrollUrl) {
-          hint.append(" ", h("a", { href: this.#enrollUrl, target: "_blank", rel: "noopener" }, "Set up a way to approve"));
+          li.append(h("a", { href: this.#enrollUrl, target: "_blank", rel: "noopener", "aria-label": setUpName(ap) }, "Set up"));
         }
-        list.append(h("li", {}, b, hint));
+        list.append(li);
       }
-      const children = [];
-      if (a.approvers.length === 0) children.push(h("p", {}, "No way of approving this action is available."));
-      else if (usable.length === 0) children.push(h("p", {}, "None of the ways to approve this action is ready for your account."));
+      const head = h("div", { class: "ways-head" }, h("h3", { id: "wetsign-ways" }, "Choose how to approve"));
+      const needs = this.#needs(a);
+      if (needs) head.append(h("p", { class: "tier", id: "wetsign-tier" }, needs));
+      const children = [head];
+      if (a.approvers.length === 0) children.push(h("p", { class: "empty" }, "No way to approve this action is available."));
+      else if (usable.length === 0) children.push(h("p", { class: "empty" }, "None of the ways to approve this action is set up for your account yet."));
       children.push(list);
       this.#screen.replaceChildren(...children);
-      this.#setStatus(note, error);
+      this.#setStatus(note, note ? error ? "error" : "info" : "");
     }
-    #showWaiting(...children) {
-      const back = h("button", { type: "button" }, "Choose another way");
-      back.addEventListener("click", () => this.#showChoice());
-      this.#screen.replaceChildren(...children, back);
+    /** A step in progress: what to do, any extra content, and a way back to the choice. */
+    #showWaiting(head, ...children) {
+      this.#mode("progress");
+      const text = h("span", { class: "opt-text" }, h("h3", {}, head.title));
+      if (head.help) text.append(h("p", {}, head.help));
+      this.#screen.replaceChildren(h("div", { class: "progress-head" }, h("span", { class: "opt-icon" }, icon(head.icon)), text), ...children);
     }
     async #begin(ap) {
       const a = this.#approval;
@@ -645,8 +913,8 @@ li button { width: 100%; }
       this.#stopAttempt();
       const ctrl = new AbortController();
       this.#attempt = ctrl;
-      this.#showWaiting(h("p", {}, "Starting…"));
-      this.#setStatus("");
+      this.#showWaiting({ icon: kindIcon(ap.kind), title: approvePrefix(ap), help: approveHelp(ap.kind) });
+      this.#setStatus("Starting…", "progress");
       let started;
       try {
         started = await client.start(a.id, ap.id);
@@ -678,12 +946,15 @@ li button { width: 100%; }
     }
     async #webauthn(a, ap, client, ctrl) {
       const pk = publicKeyOf(client);
-      if (!pk) return this.#showChoice("The approval service sent no request for your passkey or key.", true);
+      if (!pk) return this.#showChoice("The site sent no request for your passkey or security key. Nothing was done.", true);
       if (typeof navigator === "undefined" || !navigator.credentials) {
-        return this.#showChoice("This browser cannot use passkeys or security keys.", true);
+        return this.#showChoice("This browser cannot use passkeys or security keys. Choose another way.", true);
       }
-      const what = ap.kind === "webauthn-key" ? "Touch your security key when it blinks." : "Confirm with your passkey in the browser’s prompt.";
-      this.#showWaiting(h("p", {}, what));
+      const key = ap.kind === "webauthn-key";
+      this.#showWaiting(
+        key ? { icon: "key", title: "Touch your security key", help: "Insert or tap your key, then touch it when it blinks." } : { icon: "laptop", title: "Confirm with your passkey", help: "Use your fingerprint, face or screen lock when your browser asks." }
+      );
+      this.#setStatus(key ? "Waiting for your security key…" : "Waiting for your passkey…", "progress");
       let cred;
       try {
         cred = await navigator.credentials.get({ publicKey: requestOptions(pk), signal: ctrl.signal });
@@ -695,6 +966,7 @@ li button { width: 100%; }
       }
       if (ctrl.signal.aborted) return;
       if (!cred) return this.#showChoice("Nothing was approved.");
+      this.#setStatus("Checking your approval…", "progress");
       let res;
       try {
         res = await this.#client.complete(a.id, ap.id, assertionJSON(cred));
@@ -703,23 +975,42 @@ li button { width: 100%; }
         return;
       }
       if (ctrl.signal.aborted) return;
-      if (res.state === "approved" && typeof res.retry_token === "string" && res.retry_token) return this.#finish(res.retry_token);
+      if (res.state === "approved" && typeof res.retry_token === "string" && res.retry_token) return this.#approved(res.retry_token, "Approved.");
       if (res.state === "denied") return this.#showFinal({ message: refusalText(new WetsignError("denied", "")), error: new WetsignError("denied", "The approval was refused.") });
       this.#showChoice("That approval was not accepted. Nothing was done; you can try again.", true);
+    }
+    /** Approved: say so in the status line, then hand the token back at once. */
+    #approved(token, text) {
+      this.#setStatus(text, "success");
+      this.#finish(token);
+    }
+    #qr(svg, alt) {
+      const img = h("img", { class: "qr", alt, width: "200", height: "200" });
+      img.src = "data:image/svg+xml;base64," + utf8ToB64(svg);
+      return h("div", { class: "qr-tile" }, img);
     }
     async #phone(a, client, ctrl) {
       const c = client || {};
       if (typeof c.qr_svg !== "string" || !SVG_START.test(c.qr_svg)) {
-        return this.#showChoice("The approval service sent no code for your phone.", true);
+        return this.#showChoice("The site sent no code for your phone. Nothing was done.", true);
       }
-      const img = h("img", { class: "qr", alt: "QR code to approve on your phone", width: "220", height: "220" });
-      img.src = "data:image/svg+xml;base64," + utf8ToB64(c.qr_svg);
       this.#showWaiting(
-        h("p", {}, "Scan this code with your phone’s camera. Your phone shows the action: check it, then approve or refuse it there."),
-        img,
-        h("p", { class: "muted" }, "Waiting for your phone…")
+        { icon: "phone", title: "Scan with your phone’s camera", help: "The code works once, for this action only." },
+        h(
+          "div",
+          { class: "qr-view" },
+          this.#qr(c.qr_svg, "QR code to approve on your phone"),
+          h(
+            "ol",
+            { class: "steps", "aria-label": "What happens next" },
+            h("li", {}, "Your phone opens a page that shows this action."),
+            h("li", {}, "Check it is what you asked for."),
+            h("li", {}, "Approve with your fingerprint or face. This window continues by itself.")
+          )
+        )
       );
-      await this.#poll(a, ctrl, "Refused on your phone. Nothing was done.");
+      this.#setStatus("Waiting for your phone…", "progress");
+      await this.#poll(a, ctrl, "Refused on your phone. Nothing was done.", void 0, "Approved on your phone.");
     }
     async #popup(a, client, ctrl) {
       const url = client?.url;
@@ -730,7 +1021,7 @@ li button { width: 100%; }
         target = null;
       }
       if (!target || target.protocol !== "https:" && target.protocol !== "http:") {
-        return this.#showChoice("The approval service sent no sign-in address.", true);
+        return this.#showChoice("The site sent no sign-in address. Nothing was done.", true);
       }
       const win = window.open(target.href, "wetsign-approval", "popup=yes,width=520,height=680");
       if (!win) return this.#showChoice("The sign-in window was blocked. Allow pop-ups for this site, then try again.", true);
@@ -740,7 +1031,8 @@ li button { width: 100%; }
         } catch {
         }
       });
-      this.#showWaiting(h("p", {}, "Continue in the sign-in window that opened. This dialog continues by itself when you are done."));
+      this.#showWaiting({ icon: "window", title: "Continue in the sign-in window", help: "This window continues by itself when you are done." });
+      this.#setStatus("Waiting for you to finish signing in…", "progress");
       let closedTicks = 0;
       await this.#poll(a, ctrl, "The approval was refused. Nothing was done.", () => {
         if (!win.closed) return true;
@@ -754,7 +1046,7 @@ li button { width: 100%; }
       if (ctrl.signal.aborted || this.#settled || this.#final) return;
       const c = client || {};
       const digits = typeof c.digits === "number" && Number.isInteger(c.digits) && c.digits >= 4 && c.digits <= 12 ? c.digits : 0;
-      const parts = [h("p", {}, typeof c.message === "string" && c.message ? c.message : "Enter the code sent to you.")];
+      const parts = [];
       if (typeof c.ref === "string" && c.ref) parts.push(h("p", {}, "Reference in the message: ", h("strong", {}, c.ref)));
       const input = h("input", {
         id: "wetsign-code",
@@ -769,8 +1061,9 @@ li button { width: 100%; }
         "aria-describedby": "wetsign-code-error"
       });
       const error = h("p", { class: "code-error error", id: "wetsign-code-error", role: "alert" });
-      const submit = h("button", { type: "submit", class: "primary" }, "Confirm with code: " + a.summary.message);
-      const resend = h("button", { type: "button" }, "Send a new code");
+      const submitLabel = h("span", {}, "Confirm with code");
+      const submit = h("button", { type: "submit", class: "primary", "aria-label": "Confirm with code: " + a.summary.message }, submitLabel);
+      const resend = h("button", { type: "button", class: "quiet" }, "Send a new code");
       const form = h(
         "form",
         { class: "code-form", novalidate: true },
@@ -783,9 +1076,12 @@ li button { width: 100%; }
         submit.disabled = on;
         resend.disabled = on;
         input.readOnly = on;
+        submit.replaceChildren(...on ? [spinner(), submitLabel] : [submitLabel]);
+        if (on) form.setAttribute("aria-busy", "true");
+        else form.removeAttribute("aria-busy");
       };
       const showError = (text) => {
-        error.textContent = text;
+        error.replaceChildren(...text ? [icon("alert"), h("span", {}, text)] : []);
         input.setAttribute("aria-invalid", text ? "true" : "false");
       };
       form.addEventListener("submit", (ev) => {
@@ -813,7 +1109,7 @@ li button { width: 100%; }
             return;
           }
           if (ctrl.signal.aborted || this.#settled) return;
-          if (res.state === "approved" && typeof res.retry_token === "string" && res.retry_token) return this.#finish(res.retry_token);
+          if (res.state === "approved" && typeof res.retry_token === "string" && res.retry_token) return this.#approved(res.retry_token, "Approved.");
           if (res.state === "denied") return this.#showFinal({ message: refusalText(new WetsignError("denied", "")), error: new WetsignError("denied", "The approval was refused.") });
           busy(false);
           showError(CODE_REJECTED);
@@ -840,26 +1136,28 @@ li button { width: 100%; }
           this.#code(a, ap, started.client, ctrl, "A new code was sent. The earlier code no longer works.");
         })();
       });
-      this.#showWaiting(...parts, form);
-      this.#setStatus(note);
+      const help = typeof c.message === "string" && c.message ? c.message : "Enter the code sent to you.";
+      this.#showWaiting({ icon: "message", title: "Enter the code", help }, ...parts, form);
+      this.#setStatus(note, note ? "info" : "");
       input.focus();
     }
     async #outOfBand(a, ap, client, ctrl) {
       const c = client || {};
-      const parts = [h("p", {}, typeof c.message === "string" && c.message ? c.message : `Approve with ${ap.label || ap.kind} to continue.`)];
-      if (typeof c.code === "string" && c.code) parts.push(h("p", {}, "Code: ", h("strong", {}, c.code)));
+      const help = typeof c.message === "string" && c.message ? c.message : `Approve with ${ap.label || ap.kind} to continue.`;
+      const parts = [];
       if (typeof c.qr_svg === "string" && SVG_START.test(c.qr_svg)) {
-        const img = h("img", { class: "qr", alt: "QR code to approve this action", width: "220", height: "220" });
-        img.src = "data:image/svg+xml;base64," + utf8ToB64(c.qr_svg);
-        parts.push(img);
+        parts.push(this.#qr(c.qr_svg, "QR code to approve this action"));
       }
-      if (typeof c.reference === "string" && c.reference) parts.push(h("p", {}, "Reference: ", h("strong", {}, c.reference)));
-      parts.push(h("p", { class: "muted" }, "Waiting for your approval…"));
-      this.#showWaiting(...parts);
+      const facts = h("dl", { class: "oob" });
+      if (typeof c.code === "string" && c.code) facts.append(h("dt", {}, "Code:"), h("dd", {}, " ", c.code));
+      if (typeof c.reference === "string" && c.reference) facts.append(h("dt", {}, "Reference:"), h("dd", {}, " ", c.reference));
+      if (facts.childElementCount) parts.push(facts);
+      this.#showWaiting({ icon: kindIcon(ap.kind), title: approvePrefix(ap), help }, ...parts);
+      this.#setStatus("Waiting for your approval…", "progress");
       await this.#poll(a, ctrl, "The approval was refused. Nothing was done.");
     }
     /** Polls the approval until it leaves the pending state, the attempt is abandoned, or onTick says stop. */
-    async #poll(a, ctrl, deniedText, onTick) {
+    async #poll(a, ctrl, deniedText, onTick, approvedText = "Approved.") {
       let failures = 0;
       while (!ctrl.signal.aborted && !this.#settled) {
         if (!await sleep(POLL_MS, ctrl.signal)) return;
@@ -872,27 +1170,33 @@ li button { width: 100%; }
           if (e instanceof WetsignError && e.code === "not_pending") {
             return this.#showFinal({ message: "This approval is no longer pending. Nothing was done.", error: e });
           }
-          if (++failures >= 5) return this.#showChoice("The approval service is not answering. Nothing was done.", true);
+          if (++failures >= 5) return this.#showChoice("The site is not answering. Nothing was done; try again in a moment.", true);
           continue;
         }
         if (ctrl.signal.aborted) return;
         switch (v.state) {
           case "approved":
-            if (typeof v.retry_token === "string" && v.retry_token) return this.#finish(v.retry_token);
-            return this.#showFinal({
-              message: "The approval was given, but not to this page. Nothing was done; start again.",
-              error: new WetsignError("protocol", "No retry token was issued to this page.")
-            });
+            if (typeof v.retry_token === "string" && v.retry_token) return this.#approved(v.retry_token, approvedText);
+            return this.#showFinal(
+              {
+                message: "The approval was given, but not to this page. Nothing was done.",
+                error: new WetsignError("protocol", "No retry token was issued to this page.")
+              },
+              "alert"
+            );
           case "denied":
             return this.#showFinal({ message: deniedText, error: new WetsignError("denied", deniedText) });
           case "cancelled":
             return this.#showFinal({ message: "This approval was cancelled. Nothing was done.", error: new WetsignError("cancelled", "The approval was cancelled.") });
           case "expired":
-            return this.#showFinal({ message: "This approval expired. Nothing was done.", error: new WetsignError("expired", "The approval expired.") });
+            return this.#showFinal({ message: "This approval expired. Nothing was done.", error: new WetsignError("expired", "The approval expired.") }, "clock");
           case "pending":
             break;
           default:
-            return this.#showFinal({ message: "This approval cannot be used any more. Nothing was done.", error: new WetsignError("protocol", "Unexpected approval state.") });
+            return this.#showFinal(
+              { message: "This approval cannot be used any more. Nothing was done.", error: new WetsignError("protocol", "Unexpected approval state.") },
+              "alert"
+            );
         }
         if (onTick && !onTick()) return;
       }
@@ -1086,11 +1390,17 @@ li button { width: 100%; }
 
   // src/enroll.ts
   var MODE_NAMES = { passkey: "passkey", key: "security key", phone: "phone" };
+  var MODE_ICONS = { passkey: "laptop", key: "key", phone: "phone" };
   function modeName(mode) {
     return MODE_NAMES[mode] || mode;
   }
   function capital(s) {
     return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function sentence(s) {
+    const t = s.trim();
+    if (!t) return t;
+    return capital(t) + (/[.!?…]$/.test(t) ? "" : ".");
   }
   function when(ts) {
     try {
@@ -1099,30 +1409,87 @@ li button { width: 100%; }
       return new Date(ts * 1e3).toISOString();
     }
   }
+  function day(ts) {
+    try {
+      return new Date(ts * 1e3).toLocaleDateString(void 0, { dateStyle: "medium" });
+    } catch {
+      return new Date(ts * 1e3).toISOString().slice(0, 10);
+    }
+  }
   var css2 = baseCSS + `
 :host { display: block; }
-ul.creds { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.5rem; }
-ul.creds li { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between;
-  padding: 0.6rem 0.8rem; border: 1px solid var(--_border); border-radius: var(--_radius); }
-.name { font-weight: 600; }
-.meta { display: block; font-size: 0.9em; color: var(--_muted); }
-.add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
-label { display: block; margin: 0.75rem 0 0.25rem; }
-input { font: inherit; padding: 0.4em 0.6em; border-radius: var(--_radius); border: 1px solid var(--_border);
-  background: var(--_bg); color: var(--_fg); width: min(20rem, 100%); box-sizing: border-box; }
-.phone { margin: 1rem 0; padding: 1rem; border: 1px dashed var(--_border); border-radius: var(--_radius); }
-.phone > * + * { margin-top: 0.75rem; }
-.msg:empty { display: none; }
+.wrap { display: flex; flex-direction: column; gap: 1.25rem; }
+.msg {
+  display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.75rem 1rem;
+  border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_surface);
+}
+.msg .icon, .msg .spinner { margin-top: 0.15em; }
+.msg.error { border-color: var(--_danger); }
+.msg.error > .icon { color: var(--_danger); }
+.msg.success { border-color: var(--_success); }
+.msg.success > .icon { color: var(--_success); }
+.msg.progress .spinner { color: var(--_accent); }
+.msg-text { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; }
+.msg a { font-weight: 600; }
+ul.creds { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column;
+  border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_bg); }
+ul.creds li { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; align-items: center; padding: 0.85rem 1rem; }
+ul.creds li + li { border-top: 1px solid var(--_border); }
+.cred-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%;
+  background: var(--_surface); color: var(--_accent); }
+.cred-text { display: flex; flex-direction: column; gap: 0.1rem; flex: 1 1 12rem; min-width: 0; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.meta { font-size: 0.875rem; color: var(--_muted); }
+.ready { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.875rem; font-weight: 600; }
+.ready.now { color: var(--_success); }
+.ready.later { color: var(--_warning); }
+.ready .icon { width: 1.1em; height: 1.1em; }
+.badge { font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px;
+  border: 1px solid var(--_border); color: var(--_muted); margin-left: 0.4rem; white-space: nowrap; }
+button.remove { color: var(--_danger); margin-left: auto; }
+.empty { display: flex; gap: 0.6rem; align-items: center; padding: 1rem; border: 1px dashed var(--_border);
+  border-radius: var(--_radius); color: var(--_muted); }
+.add { display: flex; flex-direction: column; gap: 0.75rem; }
+h3 { margin: 0; font-size: 1rem; }
+.field { display: flex; flex-direction: column; gap: 0.3rem; }
+label { font-weight: 600; }
+.field-help { font-size: 0.875rem; color: var(--_muted); }
+input { font: inherit; min-height: 44px; padding: 0.45em 0.75em; border-radius: calc(var(--_radius) * 0.75);
+  border: 1px solid var(--_border); background: var(--_bg); color: var(--_fg); width: min(22rem, 100%); }
+.add-options { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+button.add-option { justify-content: flex-start; text-align: start; font-weight: 400; gap: 0.8rem; padding: 0.75rem 1rem;
+  min-height: 4rem; border-radius: var(--_radius); }
+button.add-option:hover:not(:disabled) { border-color: var(--_accent); }
+.add-option .cred-icon { width: 2.25rem; height: 2.25rem; }
+.opt-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.opt-title { font-weight: 600; }
+.opt-help { font-size: 0.875rem; color: var(--_muted); }
+.phone { padding: 1.25rem; border: 2px solid var(--_accent); border-radius: var(--_radius); display: flex;
+  flex-direction: column; gap: 1rem; }
+.phone-head { display: flex; gap: 0.9rem; align-items: flex-start; }
+.phone-head .cred-icon { background: var(--_accent); color: var(--_accent-fg); }
+.qr-view { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 0.6rem; flex: 1 1 12rem; }
+ol.steps li { counter-increment: step; display: flex; gap: 0.6rem; align-items: baseline; font-size: 0.9375rem; }
+ol.steps li::before { content: counter(step); flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem;
+  border-radius: 50%; background: var(--_surface); border: 1px solid var(--_border); font-size: 0.8125rem; font-weight: 700; }
+.phone-status { display: flex; gap: 0.6rem; align-items: center; color: var(--_muted); font-variant-numeric: tabular-nums; }
+.phone-status:empty { display: none; }
+.phone-status .spinner { color: var(--_accent); }
+.phone-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
 `;
   var WetsignEnroll = class extends HTMLElement {
     #list;
     #empty;
     #msg;
     #name;
+    #add;
     #addPasskey;
     #addKey;
     #addPhone;
     #phone;
+    #phoneBody;
+    #phoneStatus;
     #phoneCtrl;
     #busy = false;
     #last;
@@ -1130,25 +1497,44 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: var(--_radius); bord
       super();
       const root = this.attachShadow({ mode: "open" });
       applyStyles(root, css2);
-      this.#msg = h("p", { class: "msg", role: "status", "aria-live": "polite" });
+      this.#msg = h("p", { class: "msg", role: "status", "aria-live": "polite", hidden: true });
       this.#list = h("ul", { class: "creds", "aria-label": "Your ways to approve" });
-      this.#empty = h("p", { class: "muted" }, "No way to approve is set up yet.");
-      this.#name = h("input", { id: "wetsign-name", type: "text", maxlength: "40", autocomplete: "off" });
-      this.#addPasskey = h("button", { type: "button", class: "primary" }, "Add a passkey on this device");
-      this.#addKey = h("button", { type: "button", hidden: true }, "Add a security key");
-      this.#addPhone = h("button", { type: "button", hidden: true }, "Add a phone");
-      this.#phone = h("div", { class: "phone", hidden: true });
+      this.#empty = h("p", { class: "empty" }, icon("info"), "No way to approve is set up yet. Add one below.");
+      this.#name = h("input", { id: "wetsign-name", type: "text", maxlength: "40", autocomplete: "off", "aria-describedby": "wetsign-name-help" });
+      this.#addPasskey = this.#addButton("passkey", "Add a passkey on this computer", "Uses this computer’s fingerprint, face or screen lock.");
+      this.#addKey = this.#addButton("key", "Add a security key", "A USB or NFC key that you touch to approve.");
+      this.#addPhone = this.#addButton("phone", "Add a phone", "Scan a code with your phone, then confirm on it.");
+      this.#addKey.hidden = true;
+      this.#addPhone.hidden = true;
+      this.#phoneBody = h("div", { class: "phone-body" });
+      this.#phoneStatus = h("p", { class: "phone-status", role: "status", "aria-live": "polite" });
+      this.#phone = h("div", { class: "phone", hidden: true }, this.#phoneBody, this.#phoneStatus);
       this.#addPasskey.addEventListener("click", () => void this.#addWebAuthn("passkey"));
       this.#addKey.addEventListener("click", () => void this.#addWebAuthn("key"));
       this.#addPhone.addEventListener("click", () => void this.#addPhoneFlow());
-      root.append(
-        this.#msg,
-        this.#list,
-        this.#empty,
-        h("label", { for: "wetsign-name" }, "Name for a new one (optional)"),
-        this.#name,
-        h("div", { class: "add" }, this.#addPasskey, this.#addKey, this.#addPhone),
+      this.#add = h(
+        "div",
+        { class: "add" },
+        h("h3", {}, "Add a way to approve"),
+        h(
+          "div",
+          { class: "field" },
+          h("label", { for: "wetsign-name" }, "Name (optional)"),
+          this.#name,
+          h("span", { class: "field-help", id: "wetsign-name-help" }, "So you can tell them apart, such as “Work laptop” or “Pixel 8”.")
+        ),
+        h("div", { class: "add-options" }, this.#addPasskey, this.#addKey, this.#addPhone),
         this.#phone
+      );
+      root.append(h("div", { class: "wrap" }, this.#msg, this.#list, this.#empty, this.#add));
+    }
+    #addButton(mode, title, help) {
+      const helpId = "wetsign-add-" + mode + "-help";
+      return h(
+        "button",
+        { type: "button", class: "add-option", "aria-label": title, "aria-describedby": helpId },
+        h("span", { class: "cred-icon" }, icon(MODE_ICONS[mode] || "shield")),
+        h("span", { class: "opt-text" }, h("span", { class: "opt-title" }, title), h("span", { class: "opt-help", id: helpId }, help))
       );
     }
     connectedCallback() {
@@ -1163,20 +1549,27 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: var(--_radius); bord
     #emit(name, detail) {
       this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
     }
-    #say(text, error = false) {
-      this.#msg.replaceChildren(text);
-      this.#msg.classList.toggle("error", error);
+    #say(text, kind = "info", ...extra) {
+      this.#msg.className = "msg " + kind;
+      if (!text) {
+        this.#msg.replaceChildren();
+        this.#msg.hidden = true;
+        return;
+      }
+      const lead = kind === "progress" ? spinner() : icon(kind === "error" ? "alert" : kind === "success" ? "check" : "info");
+      this.#msg.replaceChildren(lead, h("span", { class: "msg-text" }, h("span", {}, text), ...extra));
+      this.#msg.hidden = false;
     }
     #sayError(e) {
       if (e instanceof WetsignError) {
-        this.#say(e.detail || "That did not work.", true);
-        const signIn = this.getAttribute("sign-in-url");
-        if (e.code === "fresh_sign_in_required" && signIn) {
-          this.#msg.append(" ", h("a", { href: signIn }, "Sign in again"));
+        if (e.code === "fresh_sign_in_required") {
+          const signIn = this.getAttribute("sign-in-url");
+          const link = signIn ? [h("a", { href: signIn }, "Sign in again")] : [];
+          return this.#say("For your safety, sign in again before you change your ways to approve. Nothing was changed.", "error", ...link);
         }
-        return;
+        return this.#say(sentence(e.detail || "") || "That did not work. Nothing was changed.", "error");
       }
-      this.#say("That did not work. Nothing was changed.", true);
+      this.#say("That did not work. Nothing was changed.", "error");
     }
     /** Reloads the list from the server. */
     async refresh() {
@@ -1195,11 +1588,19 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: var(--_radius); bord
       const items = (data.credentials || []).map((c) => {
         const kind = modeName(c.mode);
         const label = c.label || capital(kind);
-        const ready = c.usable_from <= now ? "Can approve now" : "Can approve from " + when(c.usable_from);
-        const meta = capital(kind) + (c.attested ? " (attested)" : "") + " · added " + when(c.created_at) + " · " + ready;
-        const remove = h("button", { type: "button" }, `Remove ${kind}: ${label}`);
-        remove.addEventListener("click", () => void this.#remove(c, label));
-        return h("li", { "data-mode": c.mode, "data-id": c.id }, h("span", {}, h("span", { class: "name" }, label), h("span", { class: "meta" }, meta)), remove);
+        const ready = c.usable_from <= now ? h("span", { class: "ready now" }, icon("check"), "Can approve now") : h("span", { class: "ready later" }, icon("clock"), "Can approve from " + when(c.usable_from));
+        const name = h("span", { class: "name" }, label);
+        if (c.attested) name.append(h("span", { class: "badge" }, "Verified key"));
+        const remove = h("button", { type: "button", class: "quiet remove", "aria-label": `Remove ${kind}: ${label}` }, "Remove");
+        remove.disabled = this.#busy;
+        remove.addEventListener("click", () => void this.#remove(c, label, remove));
+        return h(
+          "li",
+          { "data-mode": c.mode, "data-id": c.id },
+          h("span", { class: "cred-icon" }, icon(MODE_ICONS[c.mode] || "shield")),
+          h("span", { class: "cred-text" }, name, h("span", { class: "meta" }, capital(kind) + " · added " + day(c.created_at)), ready),
+          remove
+        );
       });
       this.#list.replaceChildren(...items);
       this.#list.hidden = items.length === 0;
@@ -1208,49 +1609,62 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: var(--_radius); bord
       this.#addPasskey.hidden = !modes.includes("passkey");
       this.#addKey.hidden = !modes.includes("key");
       this.#addPhone.hidden = !modes.includes("phone");
+      this.#add.hidden = modes.length === 0;
     }
-    async #run(fn) {
+    #buttons() {
+      return [this.#addPasskey, this.#addKey, this.#addPhone, ...Array.from(this.#list.querySelectorAll("button"))];
+    }
+    async #run(fn, from) {
       if (this.#busy) return;
       this.#busy = true;
-      for (const b of [this.#addPasskey, this.#addKey, this.#addPhone]) b.disabled = true;
+      for (const b of this.#buttons()) b.disabled = true;
+      const sp = spinner();
+      if (from) from.append(sp);
+      this.setAttribute("aria-busy", "true");
       try {
         await fn();
       } finally {
         this.#busy = false;
-        for (const b of [this.#addPasskey, this.#addKey, this.#addPhone]) b.disabled = false;
+        sp.remove();
+        this.removeAttribute("aria-busy");
+        for (const b of this.#buttons()) b.disabled = false;
       }
     }
     #addWebAuthn(mode) {
-      return this.#run(async () => {
-        const kind = modeName(mode);
-        this.#say(mode === "key" ? "Insert your security key and touch it when it blinks." : "Follow your browser’s prompt to create a passkey.");
-        let begin;
-        try {
-          begin = await this.#client.call("POST", "x/builtin/credentials/begin", { mode, label: this.#name.value.trim() });
-        } catch (e) {
-          return this.#sayError(e);
-        }
-        const pk = publicKeyOf(begin.options);
-        if (!pk || !navigator.credentials) return this.#say("This browser cannot create a passkey or use a security key.", true);
-        let cred;
-        try {
-          cred = await navigator.credentials.create({ publicKey: creationOptions(pk) });
-        } catch (e) {
-          const name = e instanceof Error ? e.name : "";
-          if (name === "InvalidStateError") return this.#say(`This ${kind} is already set up.`, true);
-          return this.#say(`Nothing was added.`, name !== "NotAllowedError");
-        }
-        if (!cred) return this.#say("Nothing was added.");
-        try {
-          await this.#client.call("POST", "x/builtin/credentials/finish", { session: begin.session, credential: attestationJSON(cred) });
-        } catch (e) {
-          return this.#sayError(e);
-        }
-        this.#name.value = "";
-        const data = await this.refresh();
-        this.#say(`Your ${kind} was added.` + this.#coolDownNote(data));
-        this.#emit("wetsign-enrolled", { mode });
-      });
+      return this.#run(
+        async () => {
+          const kind = modeName(mode);
+          this.#say(mode === "key" ? "Insert your security key and touch it when it blinks." : "Follow your browser’s prompt to create a passkey.", "progress");
+          let begin;
+          try {
+            begin = await this.#client.call("POST", "x/builtin/credentials/begin", { mode, label: this.#name.value.trim() });
+          } catch (e) {
+            return this.#sayError(e);
+          }
+          const pk = publicKeyOf(begin.options);
+          if (!pk || !navigator.credentials) return this.#say("This browser cannot create a passkey or use a security key.", "error");
+          let cred;
+          try {
+            cred = await navigator.credentials.create({ publicKey: creationOptions(pk) });
+          } catch (e) {
+            const name = e instanceof Error ? e.name : "";
+            if (name === "InvalidStateError") return this.#say(`This ${kind} is already set up.`, "error");
+            return this.#say("Nothing was added.", name !== "NotAllowedError" ? "error" : "info");
+          }
+          if (!cred) return this.#say("Nothing was added.");
+          this.#say("Saving…", "progress");
+          try {
+            await this.#client.call("POST", "x/builtin/credentials/finish", { session: begin.session, credential: attestationJSON(cred) });
+          } catch (e) {
+            return this.#sayError(e);
+          }
+          this.#name.value = "";
+          const data = await this.refresh();
+          this.#say(`Your ${kind} was added.` + this.#coolDownNote(data), "success");
+          this.#emit("wetsign-enrolled", { mode });
+        },
+        mode === "key" ? this.#addKey : this.#addPasskey
+      );
     }
     #coolDownNote(data) {
       const s = data?.cool_down_seconds ?? 0;
@@ -1263,60 +1677,89 @@ input { font: inherit; padding: 0.4em 0.6em; border-radius: var(--_radius); bord
         this.#phoneCtrl?.abort();
         const ctrl = new AbortController();
         this.#phoneCtrl = ctrl;
+        this.#say("Getting a code for your phone…", "progress");
         let begin;
         try {
           begin = await this.#client.call("POST", "x/builtin/phone/enrol/begin", { label: this.#name.value.trim() });
         } catch (e) {
           return this.#sayError(e);
         }
-        if (typeof begin.qr_svg !== "string" || !/^\s*<svg[\s>]/.test(begin.qr_svg)) return this.#say("No code was received for your phone.", true);
+        if (typeof begin.qr_svg !== "string" || !/^\s*<svg[\s>]/.test(begin.qr_svg)) return this.#say("No code was received for your phone. Try again.", "error");
         const known = new Set((this.#last?.credentials || []).map((c) => c.id));
-        const img = h("img", { class: "qr", alt: "QR code to add your phone", width: "220", height: "220" });
+        const img = h("img", { class: "qr", alt: "QR code to add your phone", width: "200", height: "200" });
         img.src = "data:image/svg+xml;base64," + utf8ToB64(begin.qr_svg);
-        const stop = h("button", { type: "button" }, "Stop waiting for the phone");
+        const stop = h("button", { type: "button" }, "Stop: do not add a phone");
         stop.addEventListener("click", () => ctrl.abort());
-        this.#phone.replaceChildren(
-          h("p", {}, "Scan this code with your phone’s camera and follow the steps on the phone."),
-          img,
-          h("p", { class: "muted" }, "Waiting for your phone…"),
-          stop
+        const expires = typeof begin.expires_at === "number" ? begin.expires_at : Date.now() / 1e3 + 300;
+        const left = h("span", { class: "meta" });
+        const tick = () => {
+          const s = Math.max(0, Math.round(expires - Date.now() / 1e3));
+          left.textContent = `Code expires in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+        };
+        tick();
+        this.#phoneBody.replaceChildren(
+          h(
+            "div",
+            { class: "phone-head" },
+            h("span", { class: "cred-icon" }, icon("phone")),
+            h("span", { class: "opt-text" }, h("h3", {}, "Scan with your phone’s camera"), h("span", { class: "opt-help" }, "The code works once, and only for your account."))
+          ),
+          h(
+            "div",
+            { class: "qr-view" },
+            h("div", { class: "qr-tile" }, img),
+            h(
+              "ol",
+              { class: "steps", "aria-label": "What happens next" },
+              h("li", {}, "Your phone opens a page from this site."),
+              h("li", {}, "Tap “Add this phone”."),
+              h("li", {}, "Confirm with your fingerprint, face or screen lock.")
+            )
+          )
         );
+        this.#phoneStatus.replaceChildren(spinner(), "Waiting for your phone…");
+        this.#phone.append(h("div", { class: "phone-foot" }, left, stop));
         this.#phone.hidden = false;
         this.#say("");
-        const expires = typeof begin.expires_at === "number" ? begin.expires_at : Date.now() / 1e3 + 300;
+        const timer = setInterval(tick, 1e3);
         try {
           while (!ctrl.signal.aborted) {
             if (!await sleep(1500, ctrl.signal)) break;
             if (Date.now() / 1e3 >= expires) {
-              this.#say("The code expired. Choose “Add a phone” again for a new one.", true);
+              this.#say("The code expired before your phone was added. Choose “Add a phone” for a new code.", "error");
               break;
             }
             const data = await this.refresh();
             const added = data?.credentials.find((c) => c.mode === "phone" && !known.has(c.id));
             if (added) {
-              this.#say("Your phone was added." + this.#coolDownNote(data));
+              this.#say("Your phone was added." + this.#coolDownNote(data), "success");
               this.#emit("wetsign-enrolled", { mode: "phone" });
               break;
             }
           }
+          if (ctrl.signal.aborted && this.isConnected) this.#say("No phone was added.");
         } finally {
+          clearInterval(timer);
           this.#phone.hidden = true;
-          this.#phone.replaceChildren();
+          this.#phoneBody.replaceChildren();
+          this.#phoneStatus.replaceChildren();
+          this.#phone.querySelector(".phone-foot")?.remove();
           if (this.#phoneCtrl === ctrl) this.#phoneCtrl = void 0;
         }
-      });
+      }, this.#addPhone);
     }
-    #remove(c, label) {
+    #remove(c, label, from) {
       return this.#run(async () => {
+        this.#say(`Removing ${modeName(c.mode)}: ${label}…`, "progress");
         try {
           await this.#client.call("DELETE", "x/builtin/credentials/" + encodeURIComponent(c.id));
         } catch (e) {
           return this.#sayError(e);
         }
         await this.refresh();
-        this.#say(`Removed ${modeName(c.mode)}: ${label}.`);
+        this.#say(`Removed ${modeName(c.mode)}: ${label}. It can no longer approve.`, "success");
         this.#emit("wetsign-removed", { mode: c.mode });
-      });
+      }, from);
     }
   };
 

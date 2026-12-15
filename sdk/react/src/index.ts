@@ -7,7 +7,7 @@ export { useWetsignAction, type UseWetsignAction } from './useWetsignAction.js';
 export { WetsignButton, GENERIC_LABEL, type WetsignButtonProps } from './WetsignButton.js';
 export { WetsignEnroll, type WetsignEnrollProps, type EnrollDetail } from './WetsignEnroll.js';
 export { WetsignError, isWetsignError } from './errors.js';
-export { loadWetsign } from './load.js';
+export { preloadWetsign } from './load.js';
 export type {
   ApprovalView,
   ApproverView,
@@ -17,4 +17,4 @@ export type {
   Summary,
   SummaryField,
   WetsignOptions,
-} from '@cb-sigma/wetsign';
+} from './types.js';

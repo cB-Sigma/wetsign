@@ -75,10 +75,15 @@ export async function dialogRoot(): Promise<ShadowRoot> {
   );
 }
 
+/** A button's accessible name, as far as these elements set it: aria-label, else its text. */
+export function accessibleName(b: Element): string {
+  return b.getAttribute('aria-label') || (b.textContent || '').trim();
+}
+
 export function button(root: ParentNode, name: string | RegExp): HTMLButtonElement {
   const all = Array.from(root.querySelectorAll('button'));
-  const b = all.find((x) => (typeof name === 'string' ? x.textContent === name : name.test(x.textContent || '')));
-  if (!b) throw new Error('no button ' + name + ' in ' + all.map((x) => x.textContent).join(' | '));
+  const b = all.find((x) => (typeof name === 'string' ? accessibleName(x) === name : name.test(accessibleName(x))));
+  if (!b) throw new Error('no button ' + name + ' in ' + all.map(accessibleName).join(' | '));
   return b;
 }
 

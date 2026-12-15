@@ -10,5 +10,5 @@ export default defineConfig({
   sourcemap: false,
   // Every file this package ships is a client module (hooks, event handlers, custom elements).
   banner: { js: '"use client";' },
-  external: ['react', 'react-dom', '@cb-sigma/wetsign'],
+  external: ['react', 'react-dom'],
 });

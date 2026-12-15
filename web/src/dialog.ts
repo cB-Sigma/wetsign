@@ -2,25 +2,27 @@ import { GateClient } from './api.js';
 import { utf8ToB64 } from './b64.js';
 import { h, sleep } from './dom.js';
 import { WetsignError } from './errors.js';
-import { applyStyles, baseCSS } from './style.js';
+import { applyStyles, baseCSS, icon, spinner, type IconName } from './style.js';
 import type { ApprovalView, ApproverView } from './types.js';
 import { assertionJSON, publicKeyOf, requestOptions, type JSONRequestOptions } from './webauthn.js';
 
-/** The required tier, in words a person understands. */
+/** What the action needs, in words a person understands: "This action needs …". */
 export const TIER_WORDS: Record<number, string> = {
-  1: 'Confirm on this device',
-  2: 'Touch your security key',
-  3: 'Approve on your phone',
+  1: 'a passkey on this computer, or a stronger way to approve',
+  2: 'a security key, or a stronger way to approve',
+  3: 'your phone',
 };
 
 export const ADVISORY = 'This step must be completed by a person.';
 
 const POLL_MS = 1500;
+const URGENT_SECONDS = 30;
 
 /** A QR code the server sent: SVG markup, shown only as an image. */
 const SVG_START = /^\s*<svg[\s>]/;
 
 const CODE_REJECTED = 'That code was not accepted. Check the message and try again.';
+const START_AGAIN = 'If you still want to do this, start it again.';
 
 /** What an approver that asks for a typed code sends from start. */
 interface CodeClient {
@@ -34,33 +36,83 @@ function wantsCode(client: unknown): boolean {
   return !!client && typeof client === 'object' && (client as CodeClient).input === 'code';
 }
 
-/** The visible and accessible name of the button that approves with one approver. */
-export function approveName(a: Pick<ApproverView, 'kind' | 'label'>, message: string): string {
-  let prefix: string;
+/** The start of every approve button's name: what it does, in words. */
+function approvePrefix(a: Pick<ApproverView, 'kind' | 'label'>): string {
   switch (a.kind) {
     case 'webauthn':
-      prefix = 'Approve with passkey';
-      break;
+      return 'Approve with passkey';
     case 'webauthn-key':
-      prefix = 'Approve with security key';
-      break;
+      return 'Approve with security key';
     case 'phone':
-      prefix = 'Approve on your phone';
-      break;
+      return 'Approve on your phone';
     default:
-      prefix = 'Approve with ' + (a.label || a.kind);
+      return 'Approve with ' + (a.label || a.kind);
   }
-  return prefix + ': ' + message;
+}
+
+/**
+ * The accessible name of the button that approves with one approver: what it does and to which action, so that
+ * anyone (or anything) reading the page sees the risk. The visible title is its first part.
+ */
+export function approveName(a: Pick<ApproverView, 'kind' | 'label'>, message: string): string {
+  return approvePrefix(a) + ': ' + message;
+}
+
+/** The one line of help under each way to approve. */
+function approveHelp(kind: string): string {
+  switch (kind) {
+    case 'webauthn':
+      return 'Use the passkey on this computer: your fingerprint, face or screen lock.';
+    case 'webauthn-key':
+      return 'Insert or tap your security key, then touch it.';
+    case 'phone':
+      return 'Scan a code, then confirm with your fingerprint or face on your phone.';
+    case 'oidc':
+      return 'Sign in again in a new window.';
+    default:
+      return 'Follow the steps that appear next.';
+  }
+}
+
+function kindIcon(kind: string): IconName {
+  switch (kind) {
+    case 'webauthn':
+      return 'laptop';
+    case 'webauthn-key':
+      return 'key';
+    case 'phone':
+      return 'phone';
+    case 'oidc':
+      return 'window';
+    case 'otp':
+      return 'message';
+    default:
+      return 'shield';
+  }
+}
+
+/** The accessible name of the link that sets up a way to approve that is not ready. */
+function setUpName(a: Pick<ApproverView, 'kind' | 'label'>): string {
+  switch (a.kind) {
+    case 'webauthn':
+      return 'Set up a passkey (opens in a new tab)';
+    case 'webauthn-key':
+      return 'Set up a security key (opens in a new tab)';
+    case 'phone':
+      return 'Set up your phone (opens in a new tab)';
+    default:
+      return 'Set up ' + (a.label || a.kind) + ' (opens in a new tab)';
+  }
 }
 
 function notReadyHint(kind: string): string {
   switch (kind) {
     case 'webauthn':
-      return 'Not ready: no passkey is set up for your account, or a new one is still in its waiting period.';
+      return 'No passkey set up yet, or a new one is not ready yet.';
     case 'webauthn-key':
-      return 'Not ready: no security key is set up for your account, or a new one is still in its waiting period.';
+      return 'No security key set up yet, or a new one is not ready yet.';
     case 'phone':
-      return 'Not ready: no phone is set up for your account, or a new one is still in its waiting period.';
+      return 'No phone set up yet, or a new one is not ready yet.';
     default:
       return 'Not available for your account.';
   }
@@ -71,11 +123,11 @@ export function refusalText(e: unknown): string {
   if (!(e instanceof WetsignError)) return 'Something went wrong. Nothing was done.';
   switch (e.code) {
     case 'not_enrolled':
-      return 'This way of approving is not set up for your account yet.';
+      return 'This way to approve is not set up for your account yet. Choose another way, or set it up first.';
     case 'cooling_down':
-      return 'Your new credential cannot approve yet: it is still in its waiting period.';
+      return 'This way to approve was added recently and cannot approve yet. Choose another way, or try again later.';
     case 'tier_too_low':
-      return 'This way of approving is not strong enough for this action.';
+      return 'This way to approve is not strong enough for this action. Choose a stronger way.';
     case 'attempt_rejected':
       return 'That approval was not accepted. Nothing was done; you can try again.';
     case 'denied':
@@ -93,55 +145,133 @@ const css =
   baseCSS +
   `
 dialog {
-  box-sizing: border-box;
-  width: min(34rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
+  width: min(32rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
   overflow: auto;
-  padding: 1.25rem 1.5rem;
+  padding: 0;
   border: 1px solid var(--_border);
   border-radius: calc(var(--_radius) * 1.5);
   background: var(--_bg);
   color: var(--_fg);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12);
+  overscroll-behavior: contain;
 }
-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
-.site { margin: 0; font-size: 0.9em; color: var(--_muted); }
-h2 { margin: 0.25rem 0 0.75rem; font-size: 1.35em; line-height: 1.25; }
+dialog::backdrop { background: rgb(15 18 22 / 0.55); }
+.body { display: flex; flex-direction: column; gap: 1.25rem; padding: 1.5rem 1.5rem 1.25rem; }
+.site { display: flex; align-items: center; gap: 0.45rem; font-size: 0.875rem; color: var(--_muted); }
+.site .icon { color: var(--_accent); }
+.site-name { font-weight: 600; color: var(--_fg); overflow-wrap: anywhere; }
+h2 { margin: 0.4rem 0 0; font-size: 1.5rem; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 h2:focus { outline: none; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0 0 0.75rem; }
-dt { color: var(--_muted); }
-dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.tier { margin: 0 0 0.25rem; }
-.advisory { margin: 0 0 1rem; font-weight: 600; }
-ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-li button { width: 100%; }
-.hint { display: block; font-size: 0.85em; color: var(--_muted); margin-top: 0.2rem; }
-.status:empty { display: none; }
-.status { margin: 0.75rem 0 0; }
-.footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; flex-wrap: wrap; }
-.countdown { font-size: 0.9em; color: var(--_muted); font-variant-numeric: tabular-nums; }
-.screen > * + * { margin-top: 0.75rem; }
-.screen p { margin-bottom: 0; }
-.code-form { display: grid; gap: 0.5rem; }
+h3 { margin: 0; font-size: 1rem; line-height: 1.3; }
+.details {
+  display: grid; grid-template-columns: minmax(5.5rem, max-content) 1fr; margin: 0;
+  background: var(--_surface); border-radius: var(--_radius); padding: 0.25rem 1rem;
+}
+.details dt, .details dd { padding: 0.6rem 0; border-top: 1px solid var(--_border); }
+.details dt:first-of-type, .details dd:first-of-type { border-top: 0; }
+.details dt { color: var(--_muted); padding-right: 1rem; }
+.details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.status {
+  display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.75rem 1rem;
+  border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_surface);
+}
+.status .icon, .status .spinner { margin-top: 0.15em; }
+.status.error, .status.final { color: var(--_fg); border-color: var(--_danger); }
+.status.error .icon, .status.final .icon { color: var(--_danger); }
+.status.final { font-weight: 600; }
+.status.progress { border-color: transparent; background: transparent; padding: 0; color: var(--_muted); }
+.status.progress .spinner { color: var(--_accent); }
+.status.success .icon { color: var(--_success); }
+/* Choice: a refusal shows above the ways to approve; progress shows under what the person is looking at. */
+.mode-choice .status, .mode-final .status { order: 2; }
+.screen { order: 3; display: flex; flex-direction: column; gap: 0.75rem; }
+.mode-progress .status { order: 4; }
+.advisory { order: 6; display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; color: var(--_muted); }
+.advisory .icon { width: 1.1em; height: 1.1em; }
+.ways-head { display: flex; flex-direction: column; gap: 0.15rem; }
+.tier { font-size: 0.875rem; color: var(--_muted); }
+ul.options { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+button.option {
+  width: 100%; min-height: 4rem; padding: 0.75rem 1rem; gap: 0.9rem; justify-content: flex-start; text-align: start;
+  font-weight: 400; border-radius: var(--_radius); border: 1px solid var(--_border); background: var(--_bg);
+}
+button.option:hover:not(:disabled) { border-color: var(--_accent); background: var(--_surface); }
+button.option.first { border: 2px solid var(--_accent); padding: calc(0.75rem - 1px) calc(1rem - 1px); }
+.opt-icon {
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%;
+  background: var(--_surface); color: var(--_accent);
+}
+button.option.first .opt-icon { background: var(--_accent); color: var(--_accent-fg); }
+.opt-text { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; min-width: 0; }
+.opt-title { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.opt-help { font-size: 0.875rem; color: var(--_muted); }
+.badge {
+  font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px;
+  border: 1px solid var(--_accent); color: var(--_accent);
+}
+.chev { color: var(--_muted); }
+li.unavailable {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; padding: 0.25rem 1rem 0.25rem 0;
+  border: 1px dashed var(--_border); border-radius: var(--_radius);
+}
+li.unavailable button.option { flex: 1 1 14rem; width: auto; border: 0; background: transparent; opacity: 1; color: var(--_muted); }
+li.unavailable .opt-icon { color: var(--_muted); }
+li.unavailable .opt-title { color: var(--_fg); font-weight: 600; }
+li.unavailable a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.25rem; margin-left: auto; }
+.empty { color: var(--_fg); }
+.progress-head { display: flex; gap: 0.9rem; align-items: flex-start; }
+.progress-head .opt-icon { background: var(--_accent); color: var(--_accent-fg); }
+.progress-head .opt-text p { color: var(--_muted); }
+.qr-view { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 0.6rem; flex: 1 1 12rem; }
+ol.steps li { counter-increment: step; display: flex; gap: 0.6rem; align-items: baseline; font-size: 0.9375rem; }
+ol.steps li::before {
+  content: counter(step); flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem;
+  border-radius: 50%; background: var(--_surface); border: 1px solid var(--_border); font-size: 0.8125rem; font-weight: 700;
+}
+.back { order: 5; align-self: flex-start; margin-top: -0.5rem; }
+.next { color: var(--_fg); }
+.oob { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+.oob dt { color: var(--_muted); }
+.oob dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.code-form { display: flex; flex-direction: column; gap: 0.5rem; }
 .code-form label { font-weight: 600; }
 .code-form input {
-  font: inherit;
-  font-size: 1.4em;
-  letter-spacing: 0.2em;
-  font-variant-numeric: tabular-nums;
-  width: 12ch;
-  padding: 0.35em 0.5em;
-  border: 1px solid var(--_border);
-  border-radius: var(--_radius);
-  background: var(--_bg);
-  color: var(--_fg);
+  font: inherit; font-size: 1.5rem; letter-spacing: 0.25em; font-variant-numeric: tabular-nums;
+  width: min(14ch, 100%); min-height: 48px; padding: 0.3em 0.5em;
+  border: 1px solid var(--_border); border-radius: calc(var(--_radius) * 0.75); background: var(--_bg); color: var(--_fg);
 }
-.code-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.code-form input[aria-invalid="true"] { border-color: var(--_danger); }
+.code-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.25rem; }
 .code-error:empty { display: none; }
-.code-error { margin: 0; }
+.code-error { font-size: 0.9375rem; display: flex; gap: 0.4rem; align-items: flex-start; }
+.code-error .icon { margin-top: 0.1em; }
+.footer {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.75rem 1.5rem; border-top: 1px solid var(--_border); background: var(--_surface);
+}
+.countdown { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.875rem; color: var(--_muted); font-variant-numeric: tabular-nums; }
+.countdown:empty { display: none; }
+.countdown.urgent { color: var(--_warning); font-weight: 700; }
+.footer button { margin-left: auto; }
+@media (max-width: 30rem) {
+  dialog {
+    width: 100vw; margin: auto 0 0; max-height: 94dvh;
+    border-radius: calc(var(--_radius) * 1.5) calc(var(--_radius) * 1.5) 0 0; border-bottom: 0;
+  }
+  .body { padding: 1.25rem 1rem 1rem; gap: 1rem; }
+  .footer { padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom)); }
+  h2 { font-size: 1.375rem; }
+  .qr-view { justify-content: center; }
+}
 `;
 
 type Final = { message: string; error: WetsignError };
+type StatusKind = '' | 'info' | 'error' | 'progress' | 'success' | 'final';
+
+const STATUS_ICON: Record<string, IconName> = { info: 'info', error: 'alert', success: 'check', final: 'cross' };
 
 /**
  * The approval dialog. It shows only what the server sent about the action, always as text, and runs the approver
@@ -149,14 +279,15 @@ type Final = { message: string; error: WetsignError };
  */
 export class WetsignDialog extends HTMLElement {
   readonly #dialog: HTMLDialogElement;
-  readonly #site: HTMLParagraphElement;
+  readonly #body: HTMLDivElement;
+  readonly #site: HTMLSpanElement;
   readonly #message: HTMLHeadingElement;
   readonly #fields: HTMLDListElement;
-  readonly #tier: HTMLParagraphElement;
   readonly #screen: HTMLDivElement;
   readonly #status: HTMLParagraphElement;
   readonly #countdown: HTMLSpanElement;
   readonly #cancel: HTMLButtonElement;
+  readonly #back: HTMLButtonElement;
 
   #approval: ApprovalView | undefined;
   #client: GateClient | undefined;
@@ -172,26 +303,36 @@ export class WetsignDialog extends HTMLElement {
     super();
     const root = this.attachShadow({ mode: 'open' });
     applyStyles(root, css);
-    this.#site = h('p', { class: 'site', id: 'wetsign-site' });
+    this.#site = h('span', { class: 'site-name', id: 'wetsign-site-name' });
     this.#message = h('h2', { id: 'wetsign-message', tabindex: '-1', autofocus: true });
-    this.#fields = h('dl', { id: 'wetsign-fields' });
-    this.#tier = h('p', { class: 'tier', id: 'wetsign-tier' });
-    const advisory = h('p', { class: 'advisory', id: 'wetsign-advisory' }, ADVISORY);
+    this.#fields = h('dl', { class: 'details', id: 'wetsign-fields', 'aria-label': 'Details' });
+    const advisory = h('p', { class: 'advisory' }, icon('person'), h('span', { id: 'wetsign-advisory' }, ADVISORY));
     this.#screen = h('div', { class: 'screen', id: 'wetsign-screen' });
-    this.#status = h('p', { class: 'status', id: 'wetsign-status', role: 'status', 'aria-live': 'polite' });
+    this.#status = h('p', { class: 'status', id: 'wetsign-status', role: 'status', 'aria-live': 'polite', hidden: true });
     this.#countdown = h('span', { class: 'countdown', id: 'wetsign-countdown' });
-    this.#cancel = h('button', { type: 'button', id: 'wetsign-cancel' }, 'Cancel: do nothing');
+    this.#cancel = h('button', { type: 'button', id: 'wetsign-cancel' });
     this.#cancel.addEventListener('click', () => void this.#onCancel());
+    this.#back = h('button', { type: 'button', class: 'quiet back', hidden: true }, icon('back'), 'Choose another way');
+    this.#back.addEventListener('click', () => this.#showChoice());
+    this.#body = h(
+      'div',
+      { class: 'body mode-choice' },
+      h(
+        'header',
+        {},
+        h('p', { class: 'site', id: 'wetsign-site' }, icon('shield'), h('span', {}, this.#site, ' asks you to approve')),
+        this.#message,
+      ),
+      this.#fields,
+      this.#status,
+      this.#screen,
+      this.#back,
+      advisory,
+    );
     this.#dialog = h(
       'dialog',
       { 'aria-labelledby': 'wetsign-message', 'aria-describedby': 'wetsign-advisory' },
-      this.#site,
-      this.#message,
-      this.#fields,
-      this.#tier,
-      advisory,
-      this.#screen,
-      this.#status,
+      this.#body,
       h('div', { class: 'footer' }, this.#countdown, this.#cancel),
     );
     // Escape closes a modal dialog; whatever closed it, an unsettled approval is cancelled.
@@ -238,8 +379,18 @@ export class WetsignDialog extends HTMLElement {
       this.#fields.append(h('dt', {}, String(f.label)), h('dd', {}, String(f.value)));
     }
     this.#fields.hidden = !(s.fields && s.fields.length);
-    const words = TIER_WORDS[a.required?.tier] || 'Approve';
-    this.#tier.textContent = 'Required: ' + words + (a.required?.verified_separation ? ' (a registered, attested key)' : '');
+  }
+
+  /** "This action needs …", from the server's requirement. */
+  #needs(a: ApprovalView): string {
+    if (a.required?.verified_separation) return 'This action needs a security key registered with this site.';
+    const words = TIER_WORDS[a.required?.tier];
+    return words ? 'This action needs ' + words + '.' : '';
+  }
+
+  #mode(mode: 'choice' | 'progress' | 'final'): void {
+    this.#body.className = 'body mode-' + mode;
+    this.#back.hidden = mode !== 'progress';
   }
 
   #tick(): void {
@@ -248,8 +399,15 @@ export class WetsignDialog extends HTMLElement {
     const left = Math.max(0, Math.round(a.expires_at - Date.now() / 1000));
     const m = Math.floor(left / 60);
     const s = String(left % 60).padStart(2, '0');
-    this.#countdown.textContent = `Expires in ${m}:${s}`;
-    if (left <= 0) this.#showFinal({ message: 'This approval expired. Nothing was done.', error: new WetsignError('expired', 'The approval expired.') });
+    const urgent = left < URGENT_SECONDS;
+    const text = `Expires in ${m}:${s}`;
+    if (this.#countdown.textContent !== text) {
+      this.#countdown.replaceChildren(icon(urgent ? 'alert' : 'clock'), text);
+    }
+    this.#countdown.classList.toggle('urgent', urgent);
+    if (left <= 0) {
+      this.#showFinal({ message: 'This approval expired. Nothing was done.', error: new WetsignError('expired', 'The approval expired.') }, 'clock');
+    }
   }
 
   #stopAttempt(): void {
@@ -296,22 +454,40 @@ export class WetsignDialog extends HTMLElement {
     this.#reject?.(new WetsignError('cancelled', 'The approval was cancelled. Nothing was done.'));
   }
 
-  #setStatus(text: string, error = false): void {
-    this.#status.textContent = text;
-    this.#status.classList.toggle('error', error);
+  /** The one status line: a live region whose text is exactly the message, with an icon beside it. */
+  #setStatus(text: string, kind: StatusKind = 'info', mark?: IconName): void {
+    this.#status.className = 'status' + (kind ? ' ' + kind : '');
+    if (!text) {
+      this.#status.replaceChildren();
+      this.#status.hidden = true;
+      return;
+    }
+    const lead = kind === 'progress' ? spinner() : icon(mark || STATUS_ICON[kind] || 'info');
+    this.#status.replaceChildren(lead, h('span', {}, text));
+    this.#status.hidden = false;
   }
 
-  #showFinal(f: Final): void {
+  #cancelButton(final: boolean): void {
+    this.#cancel.replaceChildren(final ? 'Close' : 'Cancel');
+    this.#cancel.className = final ? 'primary' : '';
+    // The accessible name says what cancelling does; the visible "Cancel" is its first word.
+    if (final) this.#cancel.removeAttribute('aria-label');
+    else this.#cancel.setAttribute('aria-label', 'Cancel: do nothing');
+  }
+
+  #showFinal(f: Final, mark: IconName = 'cross'): void {
     if (this.#settled) return;
     this.#stopAttempt();
     if (this.#timer !== undefined) clearInterval(this.#timer);
     this.#timer = undefined;
     this.#final = f;
-    this.#screen.replaceChildren();
-    this.#countdown.textContent = '';
-    this.#setStatus(f.message, true);
+    this.#mode('final');
+    this.#screen.replaceChildren(h('p', { class: 'next' }, START_AGAIN));
+    this.#countdown.replaceChildren();
+    this.#countdown.classList.remove('urgent');
+    this.#setStatus(f.message, 'final', mark);
     this.#status.setAttribute('role', 'alert');
-    this.#cancel.textContent = 'Close';
+    this.#cancelButton(true);
     this.#cancel.focus();
   }
 
@@ -319,37 +495,58 @@ export class WetsignDialog extends HTMLElement {
     const a = this.#approval;
     if (!a || this.#settled || this.#final) return;
     this.#stopAttempt();
+    this.#mode('choice');
     this.#status.setAttribute('role', 'status');
-    this.#cancel.textContent = 'Cancel: do nothing';
-    const list = h('ul', { 'aria-label': 'Ways to approve' });
-    const usable = a.approvers.filter((x) => x.usable);
+    this.#cancelButton(false);
+    // The strongest way first, as the server ranks them.
+    const usable = a.approvers.filter((x) => x.usable).sort((x, y) => (Number(y.tier) || 0) - (Number(x.tier) || 0));
     const unusable = a.approvers.filter((x) => !x.usable);
-    for (const ap of usable) {
-      const b = h('button', { type: 'button', class: 'primary', 'data-approver': ap.id }, approveName(ap, a.summary.message));
+    const list = h('ul', { class: 'options', 'aria-labelledby': 'wetsign-ways' });
+    usable.forEach((ap, i) => {
+      const first = i === 0 && usable.length > 1;
+      const title = h('span', { class: 'opt-title' }, approvePrefix(ap));
+      if (first) title.append(h('span', { class: 'badge' }, 'Recommended'));
+      const b = h(
+        'button',
+        { type: 'button', class: 'option' + (i === 0 ? ' first' : ''), 'data-approver': ap.id, 'aria-label': approveName(ap, a.summary.message) },
+        h('span', { class: 'opt-icon' }, icon(kindIcon(ap.kind))),
+        h('span', { class: 'opt-text' }, title, h('span', { class: 'opt-help' }, approveHelp(ap.kind))),
+        h('span', { class: 'chev' }, icon('chevron')),
+      );
       b.addEventListener('click', () => void this.#begin(ap));
       list.append(h('li', {}, b));
-    }
+    });
     for (const ap of unusable) {
       const hintId = 'wetsign-hint-' + ap.id.replace(/[^A-Za-z0-9_-]/g, '_');
-      const b = h('button', { type: 'button', disabled: true, 'aria-describedby': hintId, 'data-approver': ap.id }, approveName(ap, a.summary.message));
-      const hint = h('span', { class: 'hint', id: hintId }, notReadyHint(ap.kind));
+      const b = h(
+        'button',
+        { type: 'button', class: 'option', disabled: true, 'aria-describedby': hintId, 'data-approver': ap.id, 'aria-label': approveName(ap, a.summary.message) },
+        h('span', { class: 'opt-icon' }, icon(kindIcon(ap.kind))),
+        h('span', { class: 'opt-text' }, h('span', { class: 'opt-title' }, approvePrefix(ap)), h('span', { class: 'opt-help', id: hintId }, notReadyHint(ap.kind))),
+      );
+      const li = h('li', { class: 'unavailable' }, b);
       if (this.#enrollUrl) {
-        hint.append(' ', h('a', { href: this.#enrollUrl, target: '_blank', rel: 'noopener' }, 'Set up a way to approve'));
+        li.append(h('a', { href: this.#enrollUrl, target: '_blank', rel: 'noopener', 'aria-label': setUpName(ap) }, 'Set up'));
       }
-      list.append(h('li', {}, b, hint));
+      list.append(li);
     }
-    const children: Node[] = [];
-    if (a.approvers.length === 0) children.push(h('p', {}, 'No way of approving this action is available.'));
-    else if (usable.length === 0) children.push(h('p', {}, 'None of the ways to approve this action is ready for your account.'));
+    const head = h('div', { class: 'ways-head' }, h('h3', { id: 'wetsign-ways' }, 'Choose how to approve'));
+    const needs = this.#needs(a);
+    if (needs) head.append(h('p', { class: 'tier', id: 'wetsign-tier' }, needs));
+    const children: Node[] = [head];
+    if (a.approvers.length === 0) children.push(h('p', { class: 'empty' }, 'No way to approve this action is available.'));
+    else if (usable.length === 0) children.push(h('p', { class: 'empty' }, 'None of the ways to approve this action is set up for your account yet.'));
     children.push(list);
     this.#screen.replaceChildren(...children);
-    this.#setStatus(note, error);
+    this.#setStatus(note, note ? (error ? 'error' : 'info') : '');
   }
 
-  #showWaiting(...children: Node[]): void {
-    const back = h('button', { type: 'button' }, 'Choose another way');
-    back.addEventListener('click', () => this.#showChoice());
-    this.#screen.replaceChildren(...children, back);
+  /** A step in progress: what to do, any extra content, and a way back to the choice. */
+  #showWaiting(head: { icon: IconName; title: string; help?: string }, ...children: Node[]): void {
+    this.#mode('progress');
+    const text = h('span', { class: 'opt-text' }, h('h3', {}, head.title));
+    if (head.help) text.append(h('p', {}, head.help));
+    this.#screen.replaceChildren(h('div', { class: 'progress-head' }, h('span', { class: 'opt-icon' }, icon(head.icon)), text), ...children);
   }
 
   async #begin(ap: ApproverView): Promise<void> {
@@ -359,8 +556,8 @@ export class WetsignDialog extends HTMLElement {
     this.#stopAttempt();
     const ctrl = new AbortController();
     this.#attempt = ctrl;
-    this.#showWaiting(h('p', {}, 'Starting…'));
-    this.#setStatus('');
+    this.#showWaiting({ icon: kindIcon(ap.kind), title: approvePrefix(ap), help: approveHelp(ap.kind) });
+    this.#setStatus('Starting…', 'progress');
     let started: { client: unknown };
     try {
       started = await client.start(a.id, ap.id);
@@ -395,12 +592,17 @@ export class WetsignDialog extends HTMLElement {
 
   async #webauthn(a: ApprovalView, ap: ApproverView, client: unknown, ctrl: AbortController): Promise<void> {
     const pk = publicKeyOf<JSONRequestOptions>(client);
-    if (!pk) return this.#showChoice('The approval service sent no request for your passkey or key.', true);
+    if (!pk) return this.#showChoice('The site sent no request for your passkey or security key. Nothing was done.', true);
     if (typeof navigator === 'undefined' || !navigator.credentials) {
-      return this.#showChoice('This browser cannot use passkeys or security keys.', true);
+      return this.#showChoice('This browser cannot use passkeys or security keys. Choose another way.', true);
     }
-    const what = ap.kind === 'webauthn-key' ? 'Touch your security key when it blinks.' : 'Confirm with your passkey in the browser’s prompt.';
-    this.#showWaiting(h('p', {}, what));
+    const key = ap.kind === 'webauthn-key';
+    this.#showWaiting(
+      key
+        ? { icon: 'key', title: 'Touch your security key', help: 'Insert or tap your key, then touch it when it blinks.' }
+        : { icon: 'laptop', title: 'Confirm with your passkey', help: 'Use your fingerprint, face or screen lock when your browser asks.' },
+    );
+    this.#setStatus(key ? 'Waiting for your security key…' : 'Waiting for your passkey…', 'progress');
     let cred: Credential | null;
     try {
       cred = await navigator.credentials.get({ publicKey: requestOptions(pk), signal: ctrl.signal });
@@ -413,6 +615,7 @@ export class WetsignDialog extends HTMLElement {
     }
     if (ctrl.signal.aborted) return;
     if (!cred) return this.#showChoice('Nothing was approved.');
+    this.#setStatus('Checking your approval…', 'progress');
     let res;
     try {
       res = await this.#client!.complete(a.id, ap.id, assertionJSON(cred as PublicKeyCredential));
@@ -421,25 +624,46 @@ export class WetsignDialog extends HTMLElement {
       return;
     }
     if (ctrl.signal.aborted) return;
-    if (res.state === 'approved' && typeof res.retry_token === 'string' && res.retry_token) return this.#finish(res.retry_token);
+    if (res.state === 'approved' && typeof res.retry_token === 'string' && res.retry_token) return this.#approved(res.retry_token, 'Approved.');
     if (res.state === 'denied') return this.#showFinal({ message: refusalText(new WetsignError('denied', '')), error: new WetsignError('denied', 'The approval was refused.') });
     this.#showChoice('That approval was not accepted. Nothing was done; you can try again.', true);
+  }
+
+  /** Approved: say so in the status line, then hand the token back at once. */
+  #approved(token: string, text: string): void {
+    this.#setStatus(text, 'success');
+    this.#finish(token);
+  }
+
+  #qr(svg: string, alt: string): HTMLDivElement {
+    // The QR code is loaded as an image, never inserted as markup: nothing in it can run or reach this page.
+    const img = h('img', { class: 'qr', alt, width: '200', height: '200' });
+    img.src = 'data:image/svg+xml;base64,' + utf8ToB64(svg);
+    return h('div', { class: 'qr-tile' }, img);
   }
 
   async #phone(a: ApprovalView, client: unknown, ctrl: AbortController): Promise<void> {
     const c = (client || {}) as { qr_svg?: unknown };
     if (typeof c.qr_svg !== 'string' || !SVG_START.test(c.qr_svg)) {
-      return this.#showChoice('The approval service sent no code for your phone.', true);
+      return this.#showChoice('The site sent no code for your phone. Nothing was done.', true);
     }
-    // The QR code is loaded as an image, never inserted as markup: nothing in it can run or reach this page.
-    const img = h('img', { class: 'qr', alt: 'QR code to approve on your phone', width: '220', height: '220' });
-    img.src = 'data:image/svg+xml;base64,' + utf8ToB64(c.qr_svg);
     this.#showWaiting(
-      h('p', {}, 'Scan this code with your phone’s camera. Your phone shows the action: check it, then approve or refuse it there.'),
-      img,
-      h('p', { class: 'muted' }, 'Waiting for your phone…'),
+      { icon: 'phone', title: 'Scan with your phone’s camera', help: 'The code works once, for this action only.' },
+      h(
+        'div',
+        { class: 'qr-view' },
+        this.#qr(c.qr_svg, 'QR code to approve on your phone'),
+        h(
+          'ol',
+          { class: 'steps', 'aria-label': 'What happens next' },
+          h('li', {}, 'Your phone opens a page that shows this action.'),
+          h('li', {}, 'Check it is what you asked for.'),
+          h('li', {}, 'Approve with your fingerprint or face. This window continues by itself.'),
+        ),
+      ),
     );
-    await this.#poll(a, ctrl, 'Refused on your phone. Nothing was done.');
+    this.#setStatus('Waiting for your phone…', 'progress');
+    await this.#poll(a, ctrl, 'Refused on your phone. Nothing was done.', undefined, 'Approved on your phone.');
   }
 
   async #popup(a: ApprovalView, client: unknown, ctrl: AbortController): Promise<void> {
@@ -451,7 +675,7 @@ export class WetsignDialog extends HTMLElement {
       target = null;
     }
     if (!target || (target.protocol !== 'https:' && target.protocol !== 'http:')) {
-      return this.#showChoice('The approval service sent no sign-in address.', true);
+      return this.#showChoice('The site sent no sign-in address. Nothing was done.', true);
     }
     // Not noopener: the page needs the handle to notice the window closing. Nothing is passed through it.
     const win = window.open(target.href, 'wetsign-approval', 'popup=yes,width=520,height=680');
@@ -463,7 +687,8 @@ export class WetsignDialog extends HTMLElement {
         // ignore
       }
     });
-    this.#showWaiting(h('p', {}, 'Continue in the sign-in window that opened. This dialog continues by itself when you are done.'));
+    this.#showWaiting({ icon: 'window', title: 'Continue in the sign-in window', help: 'This window continues by itself when you are done.' });
+    this.#setStatus('Waiting for you to finish signing in…', 'progress');
     let closedTicks = 0;
     await this.#poll(a, ctrl, 'The approval was refused. Nothing was done.', () => {
       if (!win.closed) return true;
@@ -479,7 +704,7 @@ export class WetsignDialog extends HTMLElement {
     if (ctrl.signal.aborted || this.#settled || this.#final) return;
     const c = (client || {}) as CodeClient;
     const digits = typeof c.digits === 'number' && Number.isInteger(c.digits) && c.digits >= 4 && c.digits <= 12 ? c.digits : 0;
-    const parts: Node[] = [h('p', {}, typeof c.message === 'string' && c.message ? c.message : 'Enter the code sent to you.')];
+    const parts: Node[] = [];
     if (typeof c.ref === 'string' && c.ref) parts.push(h('p', {}, 'Reference in the message: ', h('strong', {}, c.ref)));
     const input = h('input', {
       id: 'wetsign-code',
@@ -494,8 +719,9 @@ export class WetsignDialog extends HTMLElement {
       'aria-describedby': 'wetsign-code-error',
     });
     const error = h('p', { class: 'code-error error', id: 'wetsign-code-error', role: 'alert' });
-    const submit = h('button', { type: 'submit', class: 'primary' }, 'Confirm with code: ' + a.summary.message);
-    const resend = h('button', { type: 'button' }, 'Send a new code');
+    const submitLabel = h('span', {}, 'Confirm with code');
+    const submit = h('button', { type: 'submit', class: 'primary', 'aria-label': 'Confirm with code: ' + a.summary.message }, submitLabel);
+    const resend = h('button', { type: 'button', class: 'quiet' }, 'Send a new code');
     const form = h(
       'form',
       { class: 'code-form', novalidate: true },
@@ -508,9 +734,12 @@ export class WetsignDialog extends HTMLElement {
       submit.disabled = on;
       resend.disabled = on;
       input.readOnly = on;
+      submit.replaceChildren(...(on ? [spinner(), submitLabel] : [submitLabel]));
+      if (on) form.setAttribute('aria-busy', 'true');
+      else form.removeAttribute('aria-busy');
     };
     const showError = (text: string) => {
-      error.textContent = text;
+      error.replaceChildren(...(text ? [icon('alert'), h('span', {}, text)] : []));
       input.setAttribute('aria-invalid', text ? 'true' : 'false');
     };
     form.addEventListener('submit', (ev) => {
@@ -539,7 +768,7 @@ export class WetsignDialog extends HTMLElement {
           return;
         }
         if (ctrl.signal.aborted || this.#settled) return;
-        if (res.state === 'approved' && typeof res.retry_token === 'string' && res.retry_token) return this.#finish(res.retry_token);
+        if (res.state === 'approved' && typeof res.retry_token === 'string' && res.retry_token) return this.#approved(res.retry_token, 'Approved.');
         if (res.state === 'denied') return this.#showFinal({ message: refusalText(new WetsignError('denied', '')), error: new WetsignError('denied', 'The approval was refused.') });
         busy(false);
         showError(CODE_REJECTED);
@@ -566,29 +795,31 @@ export class WetsignDialog extends HTMLElement {
         this.#code(a, ap, started.client, ctrl, 'A new code was sent. The earlier code no longer works.');
       })();
     });
-    this.#showWaiting(...parts, form);
-    this.#setStatus(note);
+    const help = typeof c.message === 'string' && c.message ? c.message : 'Enter the code sent to you.';
+    this.#showWaiting({ icon: 'message', title: 'Enter the code', help }, ...parts, form);
+    this.#setStatus(note, note ? 'info' : '');
     input.focus();
   }
 
   async #outOfBand(a: ApprovalView, ap: ApproverView, client: unknown, ctrl: AbortController): Promise<void> {
     const c = (client || {}) as { message?: unknown; code?: unknown; qr_svg?: unknown; reference?: unknown };
-    const parts: Node[] = [h('p', {}, typeof c.message === 'string' && c.message ? c.message : `Approve with ${ap.label || ap.kind} to continue.`)];
-    if (typeof c.code === 'string' && c.code) parts.push(h('p', {}, 'Code: ', h('strong', {}, c.code)));
+    const help = typeof c.message === 'string' && c.message ? c.message : `Approve with ${ap.label || ap.kind} to continue.`;
+    const parts: Node[] = [];
     if (typeof c.qr_svg === 'string' && SVG_START.test(c.qr_svg)) {
       // As in the phone view: loaded as an image, never inserted as markup.
-      const img = h('img', { class: 'qr', alt: 'QR code to approve this action', width: '220', height: '220' });
-      img.src = 'data:image/svg+xml;base64,' + utf8ToB64(c.qr_svg);
-      parts.push(img);
+      parts.push(this.#qr(c.qr_svg, 'QR code to approve this action'));
     }
-    if (typeof c.reference === 'string' && c.reference) parts.push(h('p', {}, 'Reference: ', h('strong', {}, c.reference)));
-    parts.push(h('p', { class: 'muted' }, 'Waiting for your approval…'));
-    this.#showWaiting(...parts);
+    const facts = h('dl', { class: 'oob' });
+    if (typeof c.code === 'string' && c.code) facts.append(h('dt', {}, 'Code:'), h('dd', {}, ' ', c.code));
+    if (typeof c.reference === 'string' && c.reference) facts.append(h('dt', {}, 'Reference:'), h('dd', {}, ' ', c.reference));
+    if (facts.childElementCount) parts.push(facts);
+    this.#showWaiting({ icon: kindIcon(ap.kind), title: approvePrefix(ap), help }, ...parts);
+    this.#setStatus('Waiting for your approval…', 'progress');
     await this.#poll(a, ctrl, 'The approval was refused. Nothing was done.');
   }
 
   /** Polls the approval until it leaves the pending state, the attempt is abandoned, or onTick says stop. */
-  async #poll(a: ApprovalView, ctrl: AbortController, deniedText: string, onTick?: () => boolean): Promise<void> {
+  async #poll(a: ApprovalView, ctrl: AbortController, deniedText: string, onTick?: () => boolean, approvedText = 'Approved.'): Promise<void> {
     let failures = 0;
     while (!ctrl.signal.aborted && !this.#settled) {
       if (!(await sleep(POLL_MS, ctrl.signal))) return;
@@ -601,27 +832,33 @@ export class WetsignDialog extends HTMLElement {
         if (e instanceof WetsignError && e.code === 'not_pending') {
           return this.#showFinal({ message: 'This approval is no longer pending. Nothing was done.', error: e });
         }
-        if (++failures >= 5) return this.#showChoice('The approval service is not answering. Nothing was done.', true);
+        if (++failures >= 5) return this.#showChoice('The site is not answering. Nothing was done; try again in a moment.', true);
         continue;
       }
       if (ctrl.signal.aborted) return;
       switch (v.state) {
         case 'approved':
-          if (typeof v.retry_token === 'string' && v.retry_token) return this.#finish(v.retry_token);
-          return this.#showFinal({
-            message: 'The approval was given, but not to this page. Nothing was done; start again.',
-            error: new WetsignError('protocol', 'No retry token was issued to this page.'),
-          });
+          if (typeof v.retry_token === 'string' && v.retry_token) return this.#approved(v.retry_token, approvedText);
+          return this.#showFinal(
+            {
+              message: 'The approval was given, but not to this page. Nothing was done.',
+              error: new WetsignError('protocol', 'No retry token was issued to this page.'),
+            },
+            'alert',
+          );
         case 'denied':
           return this.#showFinal({ message: deniedText, error: new WetsignError('denied', deniedText) });
         case 'cancelled':
           return this.#showFinal({ message: 'This approval was cancelled. Nothing was done.', error: new WetsignError('cancelled', 'The approval was cancelled.') });
         case 'expired':
-          return this.#showFinal({ message: 'This approval expired. Nothing was done.', error: new WetsignError('expired', 'The approval expired.') });
+          return this.#showFinal({ message: 'This approval expired. Nothing was done.', error: new WetsignError('expired', 'The approval expired.') }, 'clock');
         case 'pending':
           break;
         default:
-          return this.#showFinal({ message: 'This approval cannot be used any more. Nothing was done.', error: new WetsignError('protocol', 'Unexpected approval state.') });
+          return this.#showFinal(
+            { message: 'This approval cannot be used any more. Nothing was done.', error: new WetsignError('protocol', 'Unexpected approval state.') },
+            'alert',
+          );
       }
       if (onTick && !onTick()) return;
     }

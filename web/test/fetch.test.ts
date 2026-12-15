@@ -209,7 +209,8 @@ describe('approval and retry', () => {
     });
     expect(img.getAttribute('alt')).toBe('QR code to approve on your phone');
     expect(img.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/);
-    expect(root.querySelector('svg, script')).toBeNull();
+    // The server's SVG is only ever an image: no element of it reached the page. Our own icons are drawn in code.
+    expect(root.querySelector('script, svg:not(.icon)')).toBeNull();
     const res = await p;
     expect(res.status).toBe(200);
     expect(calls.filter((c) => c.url === '/api/filing')[1].headers.get('Wetsign-Approval')).toBe('phonetok');

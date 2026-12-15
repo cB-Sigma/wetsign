@@ -1,7 +1,6 @@
 import { WetsignError } from './errors.js';
 
-/** The browser package, loaded on first use. */
-export type BrowserModule = typeof import('@cb-sigma/wetsign');
+import type { BrowserModule } from './types.js';
 
 let loading: Promise<BrowserModule> | undefined;
 
@@ -20,4 +19,9 @@ export function loadWetsign(): Promise<BrowserModule> {
     });
   }
   return loading;
+}
+
+/** Loads the approval window and the custom elements ahead of time (in the browser). Optional. */
+export function preloadWetsign(): Promise<void> {
+  return loadWetsign().then(() => undefined);
 }

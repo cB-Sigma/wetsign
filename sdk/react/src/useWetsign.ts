@@ -51,6 +51,58 @@ function urlOf(input: RequestInfo | URL): string {
   return input.url;
 }
 
+/** One protected request, with its progress reported through update. */
+async function send(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  s: WetsignSettings,
+  busy: { current: boolean },
+  update: (next: State) => void,
+): Promise<Response> {
+  if (busy.current) {
+    throw new WetsignError('busy', 'An approval is already open for this action. Finish or cancel it first.');
+  }
+  busy.current = true;
+  let asked = false;
+  update({ pending: true, waiting: false, error: null });
+  try {
+    const mod = await loadWetsign();
+    const base: typeof globalThis.fetch = s.fetch ?? ((i, n) => globalThis.fetch(i, n));
+    // Watches the answers for the approval request, so the page can say it is waiting for the person.
+    const watching: typeof globalThis.fetch = async (i, n) => {
+      const res = await base(i, n);
+      if (!asked && res.status === 401 && (await problemOf(res))?.type === APPROVAL_REQUIRED) {
+        asked = true;
+        update({ pending: true, waiting: true, error: null });
+      }
+      return res;
+    };
+    const res = await mod.wetsignFetch(input, init, { endpoint: s.endpoint, enrollUrl: s.enrollUrl, fetch: watching });
+    if (!res.ok) {
+      // A refusal before any approval was asked for (for example, no way to approve is set up).
+      const p = await problemOf(res);
+      if (p?.type === REFUSED) {
+        const code = typeof p.wetsign?.code === 'string' && p.wetsign.code ? p.wetsign.code : 'refused';
+        const detail = typeof p.detail === 'string' && p.detail ? p.detail : 'The action was refused. Nothing was done.';
+        throw new WetsignError(code, detail, { status: res.status, response: res });
+      }
+    }
+    update(IDLE);
+    if (asked && res.ok) {
+      const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      s.onApproved?.(res, { url: urlOf(input), method });
+    }
+    return res;
+  } catch (e) {
+    const err = toWetsignError(e);
+    update({ pending: false, waiting: false, error: err });
+    s.onRefused?.(err);
+    throw err;
+  } finally {
+    busy.current = false;
+  }
+}
+
 /**
  * Sends requests that may need a person's approval. When the server asks for one, the approval window opens,
  * and the request is sent again once the person approved.
@@ -78,51 +130,13 @@ export function useWetsign(): UseWetsign {
     };
   }, []);
 
-  const fetch = useCallback<WetsignFetch>(async (input, init) => {
-    if (busy.current) {
-      throw new WetsignError('busy', 'An approval is already open for this action. Finish or cancel it first.');
-    }
-    busy.current = true;
-    const update = (next: State) => {
-      if (mounted.current) setState(next);
-    };
-    const s = settingsRef.current;
-    let asked = false;
-    update({ pending: true, waiting: false, error: null });
-    try {
-      const mod = await loadWetsign();
-      const base: typeof globalThis.fetch = s.fetch ?? ((i, n) => globalThis.fetch(i, n));
-      // Watches the answers for the approval request, so the page can say it is waiting for the person.
-      const watching: typeof globalThis.fetch = async (i, n) => {
-        const res = await base(i, n);
-        if (!asked && res.status === 401 && (await problemOf(res))?.type === APPROVAL_REQUIRED) {
-          asked = true;
-          update({ pending: true, waiting: true, error: null });
-        }
-        return res;
-      };
-      const res = await mod.wetsignFetch(input, init, { endpoint: s.endpoint, enrollUrl: s.enrollUrl, fetch: watching });
-      if (!res.ok) {
-        // A refusal before any approval was asked for (for example, no way to approve is set up).
-        const p = await problemOf(res);
-        if (p?.type === REFUSED) {
-          const code = typeof p.wetsign?.code === 'string' && p.wetsign.code ? p.wetsign.code : 'refused';
-          const detail = typeof p.detail === 'string' && p.detail ? p.detail : 'The action was refused. Nothing was done.';
-          throw new WetsignError(code, detail, { status: res.status, response: res });
-        }
-      }
-      update(IDLE);
-      if (asked && res.ok) s.onApproved?.(res, { url: urlOf(input), method: (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase() });
-      return res;
-    } catch (e) {
-      const err = toWetsignError(e);
-      update({ pending: false, waiting: false, error: err });
-      s.onRefused?.(err);
-      throw err;
-    } finally {
-      busy.current = false;
-    }
-  }, []);
+  const fetch = useCallback<WetsignFetch>(
+    (input, init) =>
+      send(input, init, settingsRef.current, busy, (next) => {
+        if (mounted.current) setState(next);
+      }),
+    [],
+  );
 
   const reset = useCallback(() => {
     if (mounted.current) setState((cur) => (cur.error ? { ...cur, error: null } : cur));

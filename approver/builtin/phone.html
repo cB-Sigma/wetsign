@@ -2,27 +2,47 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
 <title>Approve on this phone</title>
 <link rel="stylesheet" href="phone.css">
 </head>
 <body>
-<main id="app" aria-live="polite">
-  <p id="status">Loading…</p>
-  <section id="action" hidden>
-    <p class="site" id="site"></p>
+<main id="app">
+  <div id="loading" class="loading" role="status"><span class="spinner" aria-hidden="true"></span><span>Loading…</span></div>
+
+  <section id="action" class="card" aria-labelledby="message" hidden>
+    <p class="eyebrow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l7.5 2.9v5.6c0 4.6-3.1 8.4-7.5 10-4.4-1.6-7.5-5.4-7.5-10V5.7z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></svg><span><strong id="site" class="site"></strong> asks you to approve</span></p>
     <h1 id="message"></h1>
-    <dl id="fields"></dl>
-    <p class="note">Check that this is what you asked for. If it is not, refuse.</p>
-    <button id="approve" type="button"></button>
-    <button id="deny" type="button" class="secondary">Refuse</button>
+    <dl id="fields" class="details" aria-label="Details"></dl>
+    <p class="safety"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.5M12 17.3v.2"/></svg><span>Check this is what you asked for. If it is not, refuse.</span></p>
+    <div class="actions">
+      <button id="approve" type="button" class="primary"><span class="spinner" aria-hidden="true" hidden></span><span>Approve</span></button>
+      <button id="deny" type="button" class="secondary">Refuse</button>
+    </div>
+    <p id="action-error" class="error" role="alert"></p>
   </section>
-  <section id="enrol" hidden>
-    <h1>Add this phone</h1>
-    <p id="enrol-site"></p>
-    <p class="note">This phone will be able to approve high-risk actions for your account after the waiting period.</p>
-    <button id="add" type="button">Add this phone as an approver</button>
+
+  <section id="enrol" class="card" aria-labelledby="enrol-title" hidden>
+    <p class="eyebrow"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l7.5 2.9v5.6c0 4.6-3.1 8.4-7.5 10-4.4-1.6-7.5-5.4-7.5-10V5.7z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></svg><strong id="enrol-site" class="site"></strong></p>
+    <h1 id="enrol-title">Add this phone</h1>
+    <p class="lead">After this, you can approve important actions on <span id="enrol-site-inline"></span> from this phone, for your account only.</p>
+    <p class="note">It can approve once the waiting period set by the site is over.</p>
+    <div class="actions">
+      <button id="add" type="button" class="primary"><span class="spinner" aria-hidden="true" hidden></span><span>Add this phone</span></button>
+    </div>
+    <p id="enrol-error" class="error" role="alert"></p>
+  </section>
+
+  <section id="done" class="card end" aria-labelledby="done-title" role="status" hidden>
+    <span class="end-mark" aria-hidden="true">
+      <svg id="mark-ok" class="icon" viewBox="0 0 24 24" focusable="false" hidden><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.8"/></svg>
+      <svg id="mark-no" class="icon" viewBox="0 0 24 24" focusable="false" hidden><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>
+      <svg id="mark-warn" class="icon" viewBox="0 0 24 24" focusable="false" hidden><path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.5M12 17.3v.2"/></svg>
+    </span>
+    <h1 id="done-title"></h1>
+    <p id="done-text" class="lead"></p>
   </section>
 </main>
 <script src="phone.js"></script>
