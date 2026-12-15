@@ -248,6 +248,7 @@ func (rel *Release) Request(retry *http.Request) *http.Request {
 	out.Body = io.NopCloser(bytes.NewReader(rel.Body))
 	out.ContentLength = int64(len(rel.Body))
 	out.TransferEncoding = nil
+	out.Trailer = nil
 	out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(rel.Body)), nil }
 	out.Form, out.PostForm, out.MultipartForm = nil, nil, nil
 	return out
@@ -371,7 +372,8 @@ func (g *Gate) sameOrigin(r *http.Request) bool {
 // owned loads the approval a request names, only for the subject it belongs to. Anyone else gets the same answer
 // as for an approval that does not exist.
 func (g *Gate) owned(w http.ResponseWriter, r *http.Request, write bool) (*approval, bool) {
-	if write && !g.sameOrigin(r) {
+	// A cross-site read cannot see the answer, but it could use up the one issue of the retry token.
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" || (write && !g.sameOrigin(r)) {
 		g.denial(refuse(http.StatusForbidden, "bad_origin", "this endpoint is called by the site's own pages only")).Write(w)
 		return nil, false
 	}
@@ -408,7 +410,7 @@ func (g *Gate) apiStatus(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if a.State == statePending {
 		for approverID := range a.Started {
-			st, err := g.settle(ctx, a.ID, approverID, func(ap Approver, s *Session) (Outcome, error) { return ap.Poll(ctx, s) })
+			st, err := g.settle(ctx, a.ID, approverID, false, func(ap Approver, s *Session) (Outcome, error) { return ap.Poll(ctx, s) })
 			if err == nil && st == StatusApproved {
 				break
 			}
@@ -461,7 +463,7 @@ func (g *Gate) apiComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	st, err := g.settle(ctx, a.ID, in.Approver, func(ap Approver, s *Session) (Outcome, error) { return ap.Complete(ctx, s, in.Response) })
+	st, err := g.settle(ctx, a.ID, in.Approver, true, func(ap Approver, s *Session) (Outcome, error) { return ap.Complete(ctx, s, in.Response) })
 	if err != nil {
 		g.denial(err).Write(w)
 		return
@@ -537,7 +539,7 @@ func (h host) Session(ctx context.Context, approvalID, approverID string) (*Sess
 }
 
 func (h host) Complete(ctx context.Context, approvalID, approverID string, response json.RawMessage) (Status, error) {
-	return h.g.settle(ctx, approvalID, approverID, func(ap Approver, s *Session) (Outcome, error) { return ap.Complete(ctx, s, response) })
+	return h.g.settle(ctx, approvalID, approverID, true, func(ap Approver, s *Session) (Outcome, error) { return ap.Complete(ctx, s, response) })
 }
 
 // TierURN is the acr-style name of a tier in the challenge.

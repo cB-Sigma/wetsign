@@ -1,0 +1,54 @@
+# wetsign in front of an application, as the reverse proxy for its gated routes.
+#   wetsign proxy -config proxy.yaml
+site: Example portal
+mode: proxy
+listen: ":8080"
+origins: ["https://portal.example"]
+upstream: http://app:3000
+
+# Who is signed in comes from what you already run. Here: ask the application.
+identity:
+  endpoint:
+    url: http://app:3000/whoami      # 200 {"sub": "...", "auth_time": 1797346800} for a signed-in session
+
+routes:
+  - match: POST /api/pay
+    tier: 1
+    summary:
+      verb: "Pay ₹{{.form.amount}} to {{.form.payee}}"
+      risk: payment
+      fields:
+        - {label: Payee, value: "{{.form.payee}}"}
+        - {label: Amount, value: "₹{{.form.amount}}"}
+  - match: POST /api/filings/{id}/submit
+    tier: 3
+    summary:
+      verb: "Submit {{.json.form}} for {{.json.period}}"
+      risk: submit
+      fields:
+        - {label: Filing, value: "{{.path.id}}"}
+  - match: DELETE /api/account
+    tier: 2
+    verified_separation: true          # only an attested hardware key
+    summary:
+      verb: Delete account permanently
+      risk: delete
+
+approvers:
+  builtin:
+    rp_id: portal.example
+    credentials: file
+    credentials_file: /var/lib/wetsign/credentials.json
+    # hardware_keys:
+    #   roots_file: /etc/wetsign/key-roots.pem
+    #   aaguids: ["2fc0579f-8113-47ea-b116-bb5a8db9202a"]
+
+# Everything below is optional. Each section switches one integration on.
+# state:
+#   redis: {address: "redis:6379"}
+# receipts:
+#   transit: {address: "https://vault:8200", key: wetsign-receipts, token_file: /run/secrets/vault-token}
+# policy:
+#   opa: {url: "http://opa:8181"}
+# audit:
+#   webhook: {url: "https://siem.example/hooks/wetsign"}

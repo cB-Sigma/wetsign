@@ -677,3 +677,43 @@ func TestActionDigestSeparatesFields(t *testing.T) {
 		t.Errorf("cleanText: %q", got)
 	}
 }
+
+// guessApprover approves only the right code and counts how often it was asked.
+type guessApprover struct {
+	fakeApprover
+	mu    sync.Mutex
+	asked int
+}
+
+func (g *guessApprover) Complete(_ context.Context, s *Session, resp json.RawMessage) (Outcome, error) {
+	g.mu.Lock()
+	g.asked++
+	g.mu.Unlock()
+	time.Sleep(2 * time.Millisecond) // let the other guesses in
+	if string(resp) != `"right"` {
+		return Outcome{}, errors.New("wrong code")
+	}
+	return Outcome{Status: StatusApproved, Challenge: s.Challenge, Grade: friction}, nil
+}
+
+func TestConcurrentGuessesNeverExceedTheAttemptLimit(t *testing.T) {
+	ap := &guessApprover{fakeApprover: fakeApprover{id: "otp", max: friction}}
+	h := newHarness(t, func(c *Config) { c.MaxAttempts = 3 }, ap)
+	a := h.challenge("/pay", "alice", `1`)
+	h.do("POST", "/.wetsign/approvals/"+a.ID+"/start", "alice", `{"approver":"otp"}`)
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h.do("POST", "/.wetsign/approvals/"+a.ID+"/complete", "alice", `{"approver":"otp","response":"wrong"}`)
+		}()
+	}
+	wg.Wait()
+	if ap.asked > 3 {
+		t.Fatalf("the approver was asked %d times with a limit of 3", ap.asked)
+	}
+	if w := h.do("POST", "/.wetsign/approvals/"+a.ID+"/complete", "alice", `{"approver":"otp","response":"right"}`); w.Code == 200 {
+		t.Fatal("the right answer was accepted after the limit")
+	}
+}

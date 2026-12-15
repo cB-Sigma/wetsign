@@ -463,7 +463,11 @@ func storeRefusal(err error) error {
 }
 
 // settle applies an approver's outcome to the stored approval. It is the only place an approval becomes approved.
-func (g *Gate) settle(ctx context.Context, id, approverID string, get func(ap Approver, s *Session) (Outcome, error)) (Status, error) {
+//
+// counted says the response came from outside (a browser, a phone, a redirect) and not from the approver's own
+// back end. Such an attempt is reserved against the approval's limit before the approver is asked, so that any
+// number of concurrent guesses can never be more than the limit.
+func (g *Gate) settle(ctx context.Context, id, approverID string, counted bool, get func(ap Approver, s *Session) (Outcome, error)) (Status, error) {
 	ap, ok := g.approvers[approverID]
 	if !ok {
 		return "", refuse(http.StatusBadRequest, "unknown_approver", "no such approver")
@@ -481,6 +485,26 @@ func (g *Gate) settle(ctx context.Context, id, approverID string, get func(ap Ap
 	if _, started := a.Started[approverID]; !started {
 		return "", refuse(http.StatusConflict, "not_started", "this approver has not been started for this approval")
 	}
+	if counted {
+		reserved, err := g.update(ctx, id, func(cur *approval) error {
+			if cur.State != statePending {
+				return refuse(http.StatusGone, "not_pending", "this approval is no longer pending")
+			}
+			if cur.Attempts >= g.cfg.MaxAttempts {
+				cur.State, cur.Reason, cur.Body = stateDenied, "too many attempts", nil
+				return nil
+			}
+			cur.Attempts++
+			return nil
+		})
+		if err != nil {
+			return "", storeRefusal(err)
+		}
+		if reserved.State != statePending {
+			return StatusDenied, refuse(http.StatusForbidden, "denied", "the approval was refused")
+		}
+		a = reserved
+	}
 	s := g.session(a, approverID)
 	before := string(s.State)
 	out, err := get(ap, s)
@@ -489,7 +513,9 @@ func (g *Gate) settle(ctx context.Context, id, approverID string, get func(ap Ap
 			if cur.State != statePending {
 				return errors.New("settled")
 			}
-			cur.Attempts++
+			if !counted {
+				cur.Attempts++
+			}
 			if terminal || cur.Attempts >= g.cfg.MaxAttempts {
 				cur.State, cur.Reason, cur.Body = stateDenied, reason, nil
 			}
@@ -512,14 +538,18 @@ func (g *Gate) settle(ctx context.Context, id, approverID string, get func(ap Ap
 	switch out.Status {
 	case StatusPending:
 		if string(s.State) != before {
+			// The approver's state moves only from the state it was given. If someone else moved it meanwhile
+			// (two answers racing), this attempt is void rather than merged.
 			st := s.State
-			_, _ = g.update(ctx, id, func(cur *approval) error {
-				if cur.State != statePending {
-					return errors.New("settled")
+			if _, err := g.update(ctx, id, func(cur *approval) error {
+				if cur.State != statePending || string(cur.Started[approverID]) != before {
+					return refuse(http.StatusConflict, "attempt_rejected", "another attempt was in progress; try again")
 				}
 				cur.Started[approverID] = st
 				return nil
-			})
+			}); err != nil {
+				return StatusPending, storeRefusal(err)
+			}
 		}
 		return StatusPending, nil
 	case StatusDenied:
@@ -543,6 +573,9 @@ func (g *Gate) settle(ctx context.Context, id, approverID string, get func(ap Ap
 	done, err := g.update(ctx, id, func(cur *approval) error {
 		if cur.State != statePending {
 			return refuse(http.StatusGone, "not_pending", "this approval is no longer pending")
+		}
+		if string(cur.Started[approverID]) != before {
+			return refuse(http.StatusConflict, "attempt_rejected", "another attempt was in progress; try again")
 		}
 		cur.State, cur.Approver, cur.Grade, cur.Evidence = stateApproved, approverID, grade, out.Evidence
 		cur.ApprovedAt, cur.RedeemBy = now, now.Add(g.cfg.RedeemWindow)
