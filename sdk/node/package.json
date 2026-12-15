@@ -57,14 +57,6 @@
       "optional": true
     }
   },
-  "optionalDependencies": {
-    "@cb-sigma/wetsign-darwin-arm64": "0.1.0",
-    "@cb-sigma/wetsign-darwin-x64": "0.1.0",
-    "@cb-sigma/wetsign-linux-arm64": "0.1.0",
-    "@cb-sigma/wetsign-linux-x64": "0.1.0",
-    "@cb-sigma/wetsign-win32-arm64": "0.1.0",
-    "@cb-sigma/wetsign-win32-x64": "0.1.0"
-  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/express": "5.0.6",
