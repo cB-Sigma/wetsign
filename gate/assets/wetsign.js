@@ -1650,6 +1650,26 @@ ol.steps li::before {
     }
   };
 
+  // src/captcha.ts
+  var CAPTCHA_HEADER = "Wetsign-Captcha";
+  var CAPTCHA_MAX = 4096;
+  async function captchaHeader(url, source) {
+    if (source === void 0 || source === null || !sameOrigin(url)) return void 0;
+    let value = source;
+    if (typeof source === "function") {
+      try {
+        value = await source();
+      } catch (e) {
+        console.warn("wetsign: the captcha function threw; the request is sent without a CAPTCHA token.", e);
+        return void 0;
+      }
+    }
+    if (typeof value !== "string" || value.length === 0 || value.length > CAPTCHA_MAX || !/^[\x21-\x7e]+$/.test(value)) {
+      return void 0;
+    }
+    return value;
+  }
+
   // src/fetch.ts
   function retryHeader(ch) {
     return /^[A-Za-z0-9-]{1,64}$/.test(ch.retry_header) ? ch.retry_header : DEFAULT_RETRY_HEADER;
@@ -1695,6 +1715,8 @@ ol.steps li::before {
       const ev = await evidenceHeader(req.url, { endpoint: options.endpoint, fetch: options.fetch, target });
       if (ev) extra[EVIDENCE_HEADER] = ev;
     }
+    const captcha = await captchaHeader(req.url, options.captcha);
+    if (captcha) extra[CAPTCHA_HEADER] = captcha;
     const first = await f(req.url, initFor(req, extra));
     const ch = await readChallenge(first);
     if (!ch) {

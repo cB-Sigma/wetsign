@@ -323,3 +323,39 @@ describe('useWetsignAction', () => {
     expect(wetsignFetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('captcha', () => {
+  const optionsOf = () => wetsignFetch.mock.calls.at(-1)![2]!;
+
+  it('passes the provider-level captcha to the browser package', async () => {
+    wetsignFetch.mockResolvedValue(json(200, { ok: true }));
+    const get = () => 'provider-token';
+    const { result } = renderHook(() => useWetsign(), {
+      wrapper: ({ children }) => <WetsignProvider captcha={get}>{children}</WetsignProvider>,
+    });
+    await act(async () => void (await result.current.fetch('/api/members', { method: 'POST' })));
+    expect(optionsOf().captcha).toBe(get);
+  });
+
+  it('lets useWetsign({ captcha }) override the provider, and keeps fetch stable', async () => {
+    wetsignFetch.mockResolvedValue(json(200, { ok: true }));
+    const { result, rerender } = renderHook(({ token }: { token: string }) => useWetsign({ captcha: token }), {
+      initialProps: { token: 'hook-1' },
+      wrapper: ({ children }) => <WetsignProvider captcha="provider-token">{children}</WetsignProvider>,
+    });
+    const first = result.current.fetch;
+    await act(async () => void (await result.current.fetch('/api/members', { method: 'POST' })));
+    expect(optionsOf().captcha).toBe('hook-1');
+    rerender({ token: 'hook-2' });
+    expect(result.current.fetch).toBe(first);
+    await act(async () => void (await result.current.fetch('/api/members', { method: 'POST' })));
+    expect(optionsOf().captcha).toBe('hook-2');
+  });
+
+  it('sends no captcha when none is set', async () => {
+    wetsignFetch.mockResolvedValue(json(200, { ok: true }));
+    const { result } = renderHook(() => useWetsign());
+    await act(async () => void (await result.current.fetch('/api/members', { method: 'POST' })));
+    expect(optionsOf().captcha).toBeUndefined();
+  });
+});

@@ -70,6 +70,12 @@ export interface WetsignOptions {
    */
   evidence?: boolean | Element;
   /**
+   * A token from the CAPTCHA the page already runs (reCAPTCHA v3, Turnstile, hCaptcha), or a function returning
+   * one (called once per request). Sent with the first request only, as the Wetsign-Captcha header, and only to the
+   * page's own origin; dropped unless it is a non-empty string of at most 4096 characters.
+   */
+  captcha?: string | (() => string | Promise<string>);
+  /**
    * Cancels an open approval when it aborts: the dialog closes, the server is told (DELETE), and the call rejects
    * with code "cancelled". A request that was already approved is still sent.
    */

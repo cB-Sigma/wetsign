@@ -201,6 +201,13 @@ mouse or pressed a key on. A false alarm costs the person one approval, never th
 Switch the observations off with `<WetsignProvider evidence={false}>`. They are sent to your own site only (never
 to another origin) and never include what anyone typed.
 
+**With the CAPTCHA you already run** (experimental). If your server counts the verdict of reCAPTCHA v3, Turnstile
+or hCaptcha (see [CAPTCHA scores](https://cb-sigma.github.io/wetsign/integrations/captcha-scores/)), hand over the
+widget's token: `<WetsignProvider captcha={() => turnstile.getResponse()}>` for every action, or
+`useWetsign({ captcha })` for one. It is a string or a function returning one (sync or async), called once per
+request. The token goes in the `Wetsign-Captcha` header with the first request only (not the one sent after an
+approval), to your own site only, and is dropped unless it is a non-empty string of at most 4096 characters.
+
 ## The server side
 
 This package only handles the browser. Your server decides which requests need an approval and checks it. Use one
@@ -229,15 +236,15 @@ server-rendered React page, or the guard may change its content before React hyd
 
 | Export | What it is |
 | --- | --- |
-| `<WetsignProvider endpoint? enrollUrl? onApproved? onRefused? fetch? evidence?>` | Settings for everything inside it. Optional. `endpoint`: where the server's approval endpoints are (default: what the server says, then `/.wetsign/`). `enrollUrl`: your set-up page, linked from the approval window. `onApproved(response, { url, method })`: after an approved action went through. `onRefused(error)`: after an action did not happen. `fetch`: use this instead of the global `fetch`. `evidence={false}`: do not send what the page observed. |
-| `useWetsign()` | `{ fetch, pending, waiting, error, reset }`. `fetch` works like `fetch` and keeps the same identity across renders, and sends what the page observed. `pending`: the request is under way. `waiting`: the person is being asked. `error`: why the last request did not go through, or `null`. `reset()` clears `error`. One request at a time per hook: a second call while one is open rejects at once with `code: "busy"`. Unmounting cancels an open approval. With a server that asks only when a request looks automated, `fetch` resolves the same way whether or not the person was asked; `waiting` turned true only if they were. |
+| `<WetsignProvider endpoint? enrollUrl? onApproved? onRefused? fetch? evidence? captcha?>` | Settings for everything inside it. Optional. `endpoint`: where the server's approval endpoints are (default: what the server says, then `/.wetsign/`). `enrollUrl`: your set-up page, linked from the approval window. `onApproved(response, { url, method })`: after an approved action went through. `onRefused(error)`: after an action did not happen. `fetch`: use this instead of the global `fetch`. `evidence={false}`: do not send what the page observed. `captcha`: a CAPTCHA token, or a function returning one, sent with the first request. |
+| `useWetsign({ captcha? })` | `{ fetch, pending, waiting, error, reset }`. `captcha` overrides the provider's. `fetch` works like `fetch` and keeps the same identity across renders, and sends what the page observed. `pending`: the request is under way. `waiting`: the person is being asked. `error`: why the last request did not go through, or `null`. `reset()` clears `error`. One request at a time per hook: a second call while one is open rejects at once with `code: "busy"`. Unmounting cancels an open approval. With a server that asks only when a request looks automated, `fetch` resolves the same way whether or not the person was asked; `waiting` turned true only if they were. |
 | `<WetsignGuard notice? trap? trapPrompt? trapHref? decoy? hold? ask? debug? onSignal? onTrap? className? style? id?>` | Watches what it wraps and adds traps; see [Telling people from programs](#telling-people-from-programs). A `ref` gives you the element, whose `getSignals()` returns what it observed. |
 | `useWetsignAction(fn)` | Wraps `async (fetch, ...args) => result`. Returns `{ run, pending, waiting, error, data, reset }`. `run(...args)` never rejects (it resolves `undefined` when the action failed, and `error` says why), so it can be an event handler directly. Calls while running are ignored. |
 | `<WetsignButton action label method? json? body? headers? risk? pendingLabel? onSuccess? onError? ...>` | A `<button>` that sends one request. `method` defaults to `POST`. `json` sends a value as JSON; `body` sends a string, `URLSearchParams` or bytes as they are. Other props go to the `<button>`. `onError` also receives a non-2xx answer, as `code: "http_<status>"`. |
 | `<WetsignEnroll endpoint? signInUrl? className? style? id? onEnrolled? onRemoved?>` | The set-up page's list and buttons. `onEnrolled` / `onRemoved` receive `{ mode }`: `"passkey"`, `"key"` (security key) or `"phone"`. A `ref` gives you the element. |
 | `WetsignError`, `isWetsignError(e)` | What `fetch` rejects with: `code`, `detail` (a sentence you can show), `status`, `response`. `instanceof WetsignError` works for errors from either package. (It is defined here rather than re-exported so that importing this package does not load the browser package; that is loaded on first use, in its own chunk.) |
 | `preloadWetsign()` | Loads the approval window ahead of time. Optional. |
-| Types | `ApprovalView`, `ApproverView`, `Challenge`, `CredentialView`, `Evidence`, `Problem`, `Summary`, `SummaryField`, `WetsignOptions`, and the props of each component. |
+| Types | `ApprovalView`, `ApproverView`, `CaptchaSource`, `Challenge`, `CredentialView`, `Evidence`, `Problem`, `Summary`, `SummaryField`, `WetsignOptions`, and the props of each component. |
 
 Error codes you will see most: `cancelled` (the person closed the window), `denied` (they refused, or ran out of
 tries), `expired` (they took too long), `action_changed` (the request changed after it was approved),

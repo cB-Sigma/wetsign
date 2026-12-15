@@ -49,7 +49,17 @@ try {
   next to ways of approving that are not set up yet), `fetch`, `container`, `evidence` (`false` to send no
   observations; an element to limit per-field observations to it), `signal` (an `AbortSignal`: aborting it closes
   an open approval and withdraws it on the server; the call rejects with `code: "cancelled"`), `onApprovalStart`
-  (called with the approval when the dialog opens).
+  (called with the approval when the dialog opens), `captcha` (see below).
+
+### Sending the CAPTCHA you already run
+
+If your server counts a CAPTCHA service's verdict (see
+[CAPTCHA scores](https://cb-sigma.github.io/wetsign/integrations/captcha-scores/)), pass the widget's token:
+`wetsignFetch(url, init, { captcha: () => turnstile.getResponse() })`. `captcha` is a string or a function
+returning one (sync or async), called once per request. The token goes in the `Wetsign-Captcha` header
+(`CAPTCHA_HEADER`) on the first request only, never on the retry after an approval, and only to the page's own
+origin. It is dropped unless it is a non-empty string of at most 4096 characters; a function that throws sends
+none. A missing token counts as automated on the server, so the person is asked, never let through.
 
 ## `<wetsign-action>`
 

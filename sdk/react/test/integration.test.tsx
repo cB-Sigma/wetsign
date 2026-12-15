@@ -118,4 +118,29 @@ describe('with the real browser package', () => {
     expect(calls.filter((c) => c.url === '/api/filings')).toHaveLength(1);
     expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
   });
+
+  it('sends the provider\'s CAPTCHA token with the first request only', async () => {
+    stubPasskey();
+    const { f, calls } = server();
+    const captcha = vi.fn(async () => 'turnstile-token');
+    render(
+      <WetsignProvider fetch={f} captcha={captcha}>
+        <Filing />
+      </WetsignProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Submit GSTR-3B for November 2026' }));
+    const root = await vi.waitFor(
+      () => {
+        const r = document.querySelector('wetsign-dialog')?.shadowRoot;
+        if (!r?.querySelector('ul')) throw new Error('the approval window is not open');
+        return r;
+      },
+      { timeout: 3000, interval: 10 },
+    );
+    Array.from(root.querySelectorAll('button')).find((b) => /^Approve with /.test(b.textContent || ''))!.click();
+    await waitFor(() => expect(document.title).toBe('done 200'), { timeout: 3000 });
+    const sends = calls.filter((c) => c.url === '/api/filings');
+    expect(sends.map((c) => c.headers.get('Wetsign-Captcha'))).toEqual(['turnstile-token', null]);
+    expect(captcha).toHaveBeenCalledTimes(1);
+  });
 });

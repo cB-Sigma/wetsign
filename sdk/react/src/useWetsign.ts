@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWetsignSettings, type WetsignSettings } from './context.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useWetsignSettings, type CaptchaSource, type WetsignSettings } from './context.js';
 import { WetsignError, toWetsignError } from './errors.js';
 import { loadWetsign } from './load.js';
 
@@ -22,6 +22,15 @@ export interface UseWetsign {
   error: WetsignError | null;
   /** Clears `error`. */
   reset: () => void;
+}
+
+/** Options for one useWetsign() hook. */
+export interface UseWetsignOptions {
+  /**
+   * A token from the CAPTCHA your page already runs, or a function that gets a fresh one (called once per
+   * request). Overrides the provider's `captcha`. Sent with the first request only, to the page's own origin.
+   */
+  captcha?: CaptchaSource;
 }
 
 interface State {
@@ -73,6 +82,8 @@ async function send(
       fetch: s.fetch,
       // What the page saw about who is driving it goes with the request, unless switched off.
       evidence: s.evidence === false ? false : undefined,
+      // The CAPTCHA token, for a server that counts its verdict (first request only, same origin only).
+      captcha: s.captcha,
       // Unmounting cancels an open approval (the server is told).
       signal,
       onApprovalStart: () => {
@@ -112,11 +123,14 @@ async function send(
  *
  * ```tsx
  * const { fetch, pending, error } = useWetsign();
+ * // or, with the CAPTCHA the page already runs: useWetsign({ captcha: () => turnstile.getResponse() })
  * await fetch('/api/filings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
  * ```
  */
-export function useWetsign(): UseWetsign {
-  const settings = useWetsignSettings();
+export function useWetsign(options: UseWetsignOptions = {}): UseWetsign {
+  const provided = useWetsignSettings();
+  const captcha = options.captcha ?? provided.captcha;
+  const settings = useMemo<WetsignSettings>(() => (captcha === provided.captcha ? provided : { ...provided, captcha }), [provided, captcha]);
   const settingsRef = useRef<WetsignSettings>(settings);
   const mounted = useRef(false);
   const busy = useRef(false);

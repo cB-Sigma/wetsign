@@ -38,6 +38,7 @@ export {
   type SignalName,
 } from './watch.js';
 export { EVIDENCE_HEADER, prepareEvidence, type PrepareOptions } from './evidence.js';
+export { CAPTCHA_HEADER, type CaptchaSource } from './captcha.js';
 export {
   PROBLEM_APPROVAL_REQUIRED,
   PROBLEM_REFUSED,

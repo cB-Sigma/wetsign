@@ -25,7 +25,16 @@ export interface WetsignSettings {
    * header, same origin only). On by default; false switches it off.
    */
   evidence?: boolean;
+  /**
+   * A token from the CAPTCHA your page already runs (reCAPTCHA v3, Turnstile, hCaptcha), or a function that gets a
+   * fresh one (sync or async), for a server that counts its verdict. Sent with the first request of each action
+   * only, as the Wetsign-Captcha header, and only to the page's own origin. `useWetsign({ captcha })` overrides it.
+   */
+  captcha?: CaptchaSource;
 }
+
+/** A CAPTCHA token, or a function returning one (sync or async). */
+export type CaptchaSource = string | (() => string | Promise<string>);
 
 export interface WetsignProviderProps extends WetsignSettings {
   children?: ReactNode;
@@ -39,10 +48,10 @@ const SettingsContext = createContext<WetsignSettings>(NONE);
  * Settings shared by every wetsign hook and component below it. Optional: without it, everything uses the
  * defaults.
  */
-export function WetsignProvider({ endpoint, enrollUrl, onApproved, onRefused, fetch, evidence, children }: WetsignProviderProps) {
+export function WetsignProvider({ endpoint, enrollUrl, onApproved, onRefused, fetch, evidence, captcha, children }: WetsignProviderProps) {
   const value = useMemo<WetsignSettings>(
-    () => ({ endpoint, enrollUrl, onApproved, onRefused, fetch, evidence }),
-    [endpoint, enrollUrl, onApproved, onRefused, fetch, evidence],
+    () => ({ endpoint, enrollUrl, onApproved, onRefused, fetch, evidence, captcha }),
+    [endpoint, enrollUrl, onApproved, onRefused, fetch, evidence, captcha],
   );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

@@ -2,6 +2,7 @@ import { GateClient, normalizeEndpoint, problemError, readChallenge, readProblem
 import { initFor, prepare } from './body.js';
 import { WetsignDialog } from './dialog.js';
 import { WetsignError } from './errors.js';
+import { CAPTCHA_HEADER, captchaHeader } from './captcha.js';
 import { EVIDENCE_HEADER, evidenceHeader } from './evidence.js';
 import { DEFAULT_RETRY_HEADER, PROBLEM_REFUSED, type Challenge, type WetsignOptions } from './types.js';
 
@@ -56,6 +57,8 @@ export async function approve(ch: Challenge, options: WetsignOptions = {}): Prom
  *
  * The first request carries what the page observed about who is driving it (the Wetsign-Evidence header), for
  * servers that ask only when a request looks automated; same origin only, and `evidence: false` switches it off.
+ * `captcha` adds the token of the CAPTCHA the page already runs (the Wetsign-Captcha header), on the first request
+ * only and to the same origin only.
  *
  * Bodies must be strings, URLSearchParams, ArrayBuffers, typed arrays or Blobs: they are read once and the same
  * bytes are sent on both attempts. FormData and streams are refused, because they cannot be sent twice identically.
@@ -70,6 +73,8 @@ export async function wetsignFetch(input: RequestInfo | URL, init?: RequestInit,
     const ev = await evidenceHeader(req.url, { endpoint: options.endpoint, fetch: options.fetch, target });
     if (ev) extra[EVIDENCE_HEADER] = ev;
   }
+  const captcha = await captchaHeader(req.url, options.captcha);
+  if (captcha) extra[CAPTCHA_HEADER] = captcha;
   const first = await f(req.url, initFor(req, extra));
   const ch = await readChallenge(first);
   if (!ch) {
