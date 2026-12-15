@@ -99,9 +99,9 @@ func (b *Builtin) mode(id string) *mode {
 	return nil
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
@@ -182,7 +182,7 @@ func (b *Builtin) listCredentials(w http.ResponseWriter, r *http.Request) {
 	if b.mode(IDPhone) != nil {
 		modes = append(modes, ModePhone)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"credentials": out, "modes": modes, "cool_down_seconds": int(b.cfg.CoolDown.Seconds())})
+	writeJSON(w, map[string]any{"credentials": out, "modes": modes, "cool_down_seconds": int(b.cfg.CoolDown.Seconds())})
 }
 
 // enrolment is the state between begin and finish.
@@ -260,7 +260,7 @@ func (b *Builtin) beginEnrol(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "unavailable", "the store is not available")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"session": tok, "options": opts})
+	writeJSON(w, map[string]any{"session": tok, "options": opts})
 }
 
 func (b *Builtin) failErr(w http.ResponseWriter, err error) {
@@ -348,7 +348,7 @@ func (b *Builtin) finishEnrol(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "enrolment_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": b64.EncodeToString(c.Data.ID), "mode": c.Mode, "attested": c.Attested,
+	writeJSON(w, map[string]any{"id": b64.EncodeToString(c.Data.ID), "mode": c.Mode, "attested": c.Attested,
 		"usable_from": c.CreatedAt.Add(b.cfg.CoolDown).Unix()})
 }
 
@@ -402,7 +402,7 @@ func (b *Builtin) phoneEnrolBegin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "unavailable", "no QR code")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"url": link, "qr_svg": svg, "expires_at": exp.Unix()})
+	writeJSON(w, map[string]any{"url": link, "qr_svg": svg, "expires_at": exp.Unix()})
 }
 
 // refuseDesktop applies RefusePhoneInSignedInBrowser and reports whether the browser carries a session.
@@ -445,7 +445,7 @@ func (b *Builtin) phoneEnrolOptions(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "expired", "this code is being used elsewhere")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"options": opts, "site": b.cfg.RPName})
+	writeJSON(w, map[string]any{"options": opts, "site": b.cfg.RPName})
 }
 
 func (b *Builtin) phoneEnrolFinish(w http.ResponseWriter, r *http.Request) {
@@ -464,7 +464,7 @@ func (b *Builtin) phoneEnrolFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "enrolment_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"mode": c.Mode, "usable_from": c.CreatedAt.Add(b.cfg.CoolDown).Unix()})
+	writeJSON(w, map[string]any{"mode": c.Mode, "usable_from": c.CreatedAt.Add(b.cfg.CoolDown).Unix()})
 }
 
 const phoneCSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
@@ -523,7 +523,7 @@ func (b *Builtin) phoneView(w http.ResponseWriter, r *http.Request) {
 		b.failErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"summary": s.Action.Summary, "expires_at": s.ExpiresAt.Unix(), "options": opts})
+	writeJSON(w, map[string]any{"summary": s.Action.Summary, "expires_at": s.ExpiresAt.Unix(), "options": opts})
 }
 
 func (b *Builtin) phoneComplete(w http.ResponseWriter, r *http.Request) {
@@ -540,7 +540,7 @@ func (b *Builtin) phoneComplete(w http.ResponseWriter, r *http.Request) {
 	resp, _ := json.Marshal(pr)
 	st, err := b.host.Complete(r.Context(), in.Approval, IDPhone, resp)
 	if st == gate.StatusDenied && in.Deny {
-		writeJSON(w, http.StatusOK, map[string]any{"state": "denied"})
+		writeJSON(w, map[string]any{"state": "denied"})
 		return
 	}
 	if err != nil || st != gate.StatusApproved {
@@ -548,5 +548,5 @@ func (b *Builtin) phoneComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The phone learns only that it worked. The retry token goes to the session that asked.
-	writeJSON(w, http.StatusOK, map[string]any{"state": "approved"})
+	writeJSON(w, map[string]any{"state": "approved"})
 }

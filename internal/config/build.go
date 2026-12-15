@@ -254,8 +254,7 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 		}
 		cfg.Approvers = append(cfg.Approvers, bi.Approvers()...)
 	}
-	more, closers, err := externalApprovers(ctx, f, hop)
-	srv.closers = append(srv.closers, closers...)
+	more, err := externalApprovers(ctx, f, hop)
 	if err != nil {
 		return nil, err
 	}

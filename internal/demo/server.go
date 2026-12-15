@@ -241,10 +241,18 @@ func (s *Server) page(name, title string) http.HandlerFunc {
 	}
 }
 
-// localPath accepts only a path on this site as a place to return to after sign-in.
+// localPath accepts only a path on this site as a place to return to after sign-in. It must start with a single
+// "/", so it has no scheme and no host; it must not start with "//" or "/\", which browsers read as another host;
+// and it may hold no backslash and no control character at all: browsers drop tabs and newlines from a URL, so
+// "/\t/evil.example" would arrive as "//evil.example".
 func localPath(p string) string {
-	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") {
+	if p == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsRune(p, '\\') {
 		return "/"
+	}
+	for _, r := range p {
+		if r < 0x20 || r == 0x7f {
+			return "/"
+		}
 	}
 	return p
 }
@@ -288,7 +296,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSession(w, name, s.now())
-	http.Redirect(w, r, next, http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther) //nolint:gosec // G710: next went through localPath, which admits only a same-site relative path
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

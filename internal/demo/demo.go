@@ -85,7 +85,10 @@ func Run(args []string) error {
 	if err != nil {
 		return err
 	}
-	ln, err := net.Listen("tcp", *addr)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", *addr)
 	if err != nil {
 		return fmt.Errorf("demo: %w", err)
 	}
@@ -97,8 +100,6 @@ func Run(args []string) error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	slog.Info("seva demo portal listening", "addr", ln.Addr().String(), "open", srv.origin, "cool_down", opts.CoolDown.String(),
 		"hardware_keys", opts.KeyRoots != nil)
 	errc := make(chan error, 1)

@@ -363,14 +363,14 @@ func (g *Gate) serveKeys(w http.ResponseWriter, r *http.Request) {
 		g.denial(refuse(http.StatusServiceUnavailable, "unavailable", "the receipt key is not available")).Write(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"keys": keys})
+	writeJSON(w, map[string]any{"keys": keys})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
@@ -456,7 +456,7 @@ func (g *Gate) apiStatus(w http.ResponseWriter, r *http.Request) {
 			v.RetryToken = tok
 		}
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, v)
 }
 
 func (g *Gate) apiStart(w http.ResponseWriter, r *http.Request) {
@@ -476,7 +476,7 @@ func (g *Gate) apiStart(w http.ResponseWriter, r *http.Request) {
 		g.denial(err).Write(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"approver": in.Approver, "client": client})
+	writeJSON(w, map[string]any{"approver": in.Approver, "client": client})
 }
 
 func (g *Gate) apiComplete(w http.ResponseWriter, r *http.Request) {
@@ -507,7 +507,7 @@ func (g *Gate) apiComplete(w http.ResponseWriter, r *http.Request) {
 		}
 		out["retry_token"] = tok
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, out)
 }
 
 func (g *Gate) apiCancel(w http.ResponseWriter, r *http.Request) {

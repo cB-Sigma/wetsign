@@ -118,19 +118,19 @@ func localHost(h string) bool {
 }
 
 // checkURL demands https, except for a loopback host (tests, a provider on the same machine).
-func checkURL(raw string, originOnly bool) (*url.URL, error) {
+func checkURL(raw string, originOnly bool) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("%q is not a usable URL", raw)
+		return fmt.Errorf("%q is not a usable URL", raw)
 	}
 	loopbackHTTP := u.Scheme == "http" && localHost(u.Hostname())
 	if u.Scheme != "https" && !loopbackHTTP {
-		return nil, fmt.Errorf("%q must use https", raw)
+		return fmt.Errorf("%q must use https", raw)
 	}
 	if originOnly && u.Path != "" && u.Path != "/" {
-		return nil, fmt.Errorf("%q must be an origin, without a path", raw)
+		return fmt.Errorf("%q must be an origin, without a path", raw)
 	}
-	return u, nil
+	return nil
 }
 
 // New reads the provider's discovery document and validates the configuration.
@@ -147,10 +147,10 @@ func New(ctx context.Context, cfg Config) (*Approver, error) {
 	if cfg.ClientID == "" {
 		return nil, errors.New("wetsign oidc: ClientID is required")
 	}
-	if _, err := checkURL(cfg.Issuer, false); err != nil {
+	if err := checkURL(cfg.Issuer, false); err != nil {
 		return nil, fmt.Errorf("wetsign oidc: Issuer: %w", err)
 	}
-	if _, err := checkURL(cfg.RedirectOrigin, true); err != nil {
+	if err := checkURL(cfg.RedirectOrigin, true); err != nil {
 		return nil, fmt.Errorf("wetsign oidc: RedirectOrigin: %w", err)
 	}
 	cfg.RedirectOrigin = strings.TrimRight(cfg.RedirectOrigin, "/")
@@ -207,11 +207,11 @@ func New(ctx context.Context, cfg Config) (*Approver, error) {
 			return nil, errors.New("wetsign oidc: discovery lacks an authorization or token endpoint")
 		}
 	}
-	if _, err := checkURL(ep.TokenURL, false); err != nil {
+	if err := checkURL(ep.TokenURL, false); err != nil {
 		return nil, fmt.Errorf("wetsign oidc: token endpoint: %w", err)
 	}
 	if meta.PAR != "" {
-		if _, err := checkURL(meta.PAR, false); err != nil {
+		if err := checkURL(meta.PAR, false); err != nil {
 			return nil, fmt.Errorf("wetsign oidc: PAR endpoint: %w", err)
 		}
 	}

@@ -55,7 +55,7 @@ func UserHeader(r *http.Request) (gate.Identity, error) {
 
 // Do sends one request to h.
 func Do(h http.Handler, method, target, user, contentType, body string, hdr ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	r := httptest.NewRequestWithContext(context.Background(), method, target, strings.NewReader(body))
 	if user != "" {
 		r.Header.Set("X-User", user)
 	}
