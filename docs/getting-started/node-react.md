@@ -8,8 +8,8 @@ You need Node 20 or later, Express 4 or 5, and React 18 or 19. Linux, macOS and 
 ## 1. Install
 
 ```sh
-npm install @cb-sigma/wetsign-node     # on the server
-npm install @cb-sigma/wetsign-react    # in the React app
+npm install wetsign-node     # on the server
+npm install wetsign-react    # in the React app
 ```
 
 The server package brings the `wetsign` program for your computer with it. There is nothing else to download or
@@ -18,7 +18,7 @@ run.
 ## 2. The server
 
 ```js
-import { createWetsign } from '@cb-sigma/wetsign-node';
+import { createWetsign } from 'wetsign-node';
 
 const wetsign = createWetsign({
   site: 'Example',
@@ -65,7 +65,7 @@ signed receipt (`receipt`, `receiptId`), or `passed: true` when nobody was asked
 ## 3. The page
 
 ```tsx
-import { WetsignGuard, useWetsign } from '@cb-sigma/wetsign-react';
+import { WetsignGuard, useWetsign } from 'wetsign-react';
 
 function DeleteProject({ id }) {
   const { fetch, waiting } = useWetsign();
@@ -93,7 +93,7 @@ when the person closed the window.
 Nobody can approve until they have added a way of approving. Give them a settings page:
 
 ```tsx
-import { WetsignEnroll } from '@cb-sigma/wetsign-react';
+import { WetsignEnroll } from 'wetsign-react';
 
 export function ApprovalSettings() {
   return <WetsignEnroll signInUrl="/login" />;

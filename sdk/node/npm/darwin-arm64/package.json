@@ -1,7 +1,7 @@
 {
-  "name": "@cb-sigma/wetsign-darwin-arm64",
+  "name": "wetsign-darwin-arm64",
   "version": "0.0.0",
-  "description": "The wetsign program for macOS (arm64), used by @cb-sigma/wetsign-node.",
+  "description": "The wetsign program for macOS (arm64), used by wetsign-node.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

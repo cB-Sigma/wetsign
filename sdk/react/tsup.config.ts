@@ -5,7 +5,7 @@ export default defineConfig({
   format: ['esm', 'cjs'],
   target: 'es2022',
   platform: 'browser',
-  dts: { resolve: ['@cb-sigma/wetsign'] },
+  dts: { resolve: ['wetsign'] },
   clean: true,
   sourcemap: false,
   // Every file this package ships is a client module (hooks, event handlers, custom elements).

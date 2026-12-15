@@ -22,7 +22,7 @@ npm start                  # then open http://localhost:3000
 
 Sign in as Asha, add a passkey under "How you approve", and delete a project. The packages come from this
 repository (`file:../../sdk/node`, `file:../../sdk/react`, `file:../../web`). Once released, it is
-`npm install @cb-sigma/wetsign-node @cb-sigma/wetsign-react`, and the `binary` line and the `resolve.dedupe` in
+`npm install wetsign-node wetsign-react`, and the `binary` line and the `resolve.dedupe` in
 `vite.config.js` can go.
 
 ## The code that matters

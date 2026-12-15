@@ -1,4 +1,4 @@
-// No mock here: the real @cb-sigma/wetsign opens its real approval window (<wetsign-dialog>) in the DOM emulator.
+// No mock here: the real wetsign opens its real approval window (<wetsign-dialog>) in the DOM emulator.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WetsignProvider, useWetsign } from '../src/index.js';

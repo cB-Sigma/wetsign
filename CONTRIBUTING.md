@@ -49,7 +49,7 @@ CI runs all of these except `make docs`, which the Docs workflow builds. Run `ma
 | `approver/` | The approvers: the built-in one and the adapters. |
 | `receipt/`, `audit/`, `httpsig/` | Signed receipts, audit events, HTTP message signatures. |
 | `cmd/wetsign` | The binary: `proxy`, `authorizer`, `demo`, `version`. |
-| `web/` | The web component (TypeScript, no framework), published to npm as `@cb-sigma/wetsign`. |
+| `web/` | The web component (TypeScript, no framework), published to npm as `wetsign`. |
 | `e2e/` | The end-to-end suite against the demo (Playwright and Chromium). |
 | `docs/` | The documentation site and the specification (`docs/spec/`). |
 
@@ -75,7 +75,7 @@ Commit messages: a short imperative subject (`Refuse an approval for a changed a
 
 ## Releasing (maintainers)
 
-First add a section `## X.Y.Z` to [CHANGELOG.md](CHANGELOG.md) on `main`: the release is refused without one, and that section becomes the GitHub release's notes (`scripts/release-notes.sh X.Y.Z` prints it). Then tag `vX.Y.Z` on `main` and push the tag, or run the Release workflow on `main` with the version. The release workflow runs the checks, publishes the container image to `ghcr.io/cb-sigma/wetsign`, creates a GitHub release with the `wetsign` binary for Linux, macOS and Windows, and publishes the web component to npm as `@cb-sigma/wetsign` (a prerelease under the dist-tag `next`) when the `NPM_TOKEN` secret is set.
+First add a section `## X.Y.Z` to [CHANGELOG.md](CHANGELOG.md) on `main`: the release is refused without one, and that section becomes the GitHub release's notes (`scripts/release-notes.sh X.Y.Z` prints it). Then tag `vX.Y.Z` on `main` and push the tag, or run the Release workflow on `main` with the version. The release workflow runs the checks, publishes the container image to `ghcr.io/cb-sigma/wetsign`, creates a GitHub release with the `wetsign` binary for Linux, macOS and Windows, and publishes the web component to npm as `wetsign` (a prerelease under the dist-tag `next`) when the `NPM_TOKEN` secret is set.
 
 ## License
 

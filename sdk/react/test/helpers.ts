@@ -1,4 +1,4 @@
-import type { WetsignOptions } from '@cb-sigma/wetsign';
+import type { WetsignOptions } from 'wetsign';
 
 /** A promise with its resolve and reject exposed. */
 export function deferred<T>() {

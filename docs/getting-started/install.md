@@ -5,9 +5,9 @@ Node, React and plain pages. Pick what fits where it will run.
 
 | You want | Get |
 | --- | --- |
-| Protection inside a Node (Express) app | `npm install @cb-sigma/wetsign-node` ([Node and React](node-react.md)) |
-| The page side in a React app | `npm install @cb-sigma/wetsign-react` |
-| The page side in a page without React | `npm install @cb-sigma/wetsign`, or the copy the server serves at `{prefix}wetsign.js` |
+| Protection inside a Node (Express) app | `npm install wetsign-node` ([Node and React](node-react.md)) |
+| The page side in a React app | `npm install wetsign-react` |
+| The page side in a page without React | `npm install wetsign`, or the copy the server serves at `{prefix}wetsign.js` |
 | The proxy or the authorizer, on a server | the binary or the container image |
 | Protection inside a Go application | the Go module |
 
@@ -83,9 +83,9 @@ The module path is `github.com/cB-Sigma/wetsign`. It needs Go 1.26. See the [Go 
 
 | Package | What it is |
 | --- | --- |
-| `@cb-sigma/wetsign-node` | Express middleware. Node 20 or later. It installs the `wetsign` program for your computer as an optional dependency: one of `@cb-sigma/wetsign-linux-x64`, `-linux-arm64`, `-darwin-x64`, `-darwin-arm64`, `-win32-x64` or `-win32-arm64`. |
-| `@cb-sigma/wetsign-react` | React 18 or 19 components and hooks. It brings in `@cb-sigma/wetsign`. |
-| `@cb-sigma/wetsign` | The plain browser package: `wetsignFetch` and the custom elements. |
+| `wetsign-node` | Express middleware. Node 20 or later. It installs the `wetsign` program for your computer as an optional dependency: one of `wetsign-linux-x64`, `-linux-arm64`, `-darwin-x64`, `-darwin-arm64`, `-win32-x64` or `-win32-arm64`. |
+| `wetsign-react` | React 18 or 19 components and hooks. It brings in `wetsign`. |
+| `wetsign` | The plain browser package: `wetsignFetch` and the custom elements. |
 
 If your install leaves optional dependencies out, the Node module cannot find the program. Set `WETSIGN_BIN` to
 its path, or install with optional dependencies. In Docker, install inside the image, so that the Linux program is

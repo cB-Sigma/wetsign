@@ -7,7 +7,7 @@ more with the single-use retry token.
 
 No runtime dependencies. The source is in `web/`; the
 [package README](https://github.com/cB-Sigma/wetsign/blob/main/web/README.md) explains each part at more length.
-For React, use [`@cb-sigma/wetsign-react`](https://github.com/cB-Sigma/wetsign/blob/main/sdk/react/README.md),
+For React, use [`wetsign-react`](https://github.com/cB-Sigma/wetsign/blob/main/sdk/react/README.md),
 which wraps this package.
 
 The page is a courtesy, not a control. The server holds the action and the challenge, and everything holds if the
@@ -25,11 +25,11 @@ and sets `window.wetsign` (`fetch`, `approve`, `WetsignError`, `collectEvidence`
 Or from npm, in a bundled front end:
 
 ```sh
-npm install @cb-sigma/wetsign
+npm install wetsign
 ```
 
 ```js
-import { wetsignFetch, WetsignError } from '@cb-sigma/wetsign'; // registers the elements on import
+import { wetsignFetch, WetsignError } from 'wetsign'; // registers the elements on import
 ```
 
 ## `wetsignFetch(input, init?, options?)`

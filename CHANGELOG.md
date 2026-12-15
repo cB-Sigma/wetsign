@@ -3,8 +3,8 @@
 Each release is published as the container image `ghcr.io/cb-sigma/wetsign:<version>` (linux/amd64 and
 linux/arm64), as the `wetsign` binary for Linux, macOS and Windows on amd64 and arm64, with a `checksums.txt`, on the
 [GitHub releases](https://github.com/cB-Sigma/wetsign/releases) page, and on npm as the web component
-`@cb-sigma/wetsign`, the Node module `@cb-sigma/wetsign-node`, the React module `@cb-sigma/wetsign-react`, and the six
-platform packages that carry the `wetsign` program for the Node module (`@cb-sigma/wetsign-linux-x64`,
+`wetsign`, the Node module `wetsign-node`, the React module `wetsign-react`, and the six
+platform packages that carry the `wetsign` program for the Node module (`wetsign-linux-x64`,
 `-linux-arm64`, `-darwin-x64`, `-darwin-arm64`, `-win32-x64`, `-win32-arm64`). How to install:
 [docs/getting-started/install.md](docs/getting-started/install.md).
 
@@ -71,7 +71,7 @@ friction), pending the hands-on tests in [docs/security/agent-test-plan.md](docs
 
 **Web component and demo**
 
-- `@cb-sigma/wetsign`: `wetsignFetch`, `<wetsign-action>`, `<wetsign-dialog>` and `<wetsign-enroll>`, with no runtime
+- `wetsign`: `wetsignFetch`, `<wetsign-action>`, `<wetsign-dialog>` and `<wetsign-enroll>`, with no runtime
   dependencies. It re-sends the same bytes, refuses multipart and streamed bodies, words buttons with the action,
   shows server text as text only, and has views for passkeys, keys, the phone QR code, an identity provider window,
   code entry and out-of-band approvals. The gate embeds it at `{prefix}wetsign.js`.
@@ -81,12 +81,12 @@ friction), pending the hands-on tests in [docs/security/agent-test-plan.md](docs
 
 **Node and React**
 
-- `@cb-sigma/wetsign-node`: Express 4 and 5 middleware. `createWetsign({ site, origin, identify })`,
+- `wetsign-node`: Express 4 and 5 middleware. `createWetsign({ site, origin, identify })`,
   `wetsign.handler()` for the approval endpoints, `wetsign.guard({ tier, message, ... })` per route, and
   `wetsign.json()` / `wetsign.urlencoded()` parsers that keep the exact bytes. The handler runs with the stored
   request and gets the receipt in `req.wetsign`. `owns`, `forward` and `check` for other frameworks. Node 20 or
   later.
-- `@cb-sigma/wetsign-react`: `useWetsign()` (a `fetch` that handles the approval), `WetsignProvider`,
+- `wetsign-react`: `useWetsign()` (a `fetch` that handles the approval), `WetsignProvider`,
   `WetsignButton`, `WetsignEnroll`, `WetsignGuard` and `useWetsignAction`, for React 18 and 19, safe in server
   components.
 - Engine mode (`wetsign engine`, `mode: engine`): the gate as a local helper process that the Node module starts

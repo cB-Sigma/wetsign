@@ -1,4 +1,4 @@
-// @cb-sigma/wetsign: the browser side of wetsign. A gated request is answered with an approval challenge; this
+// wetsign: the browser side of wetsign. A gated request is answered with an approval challenge; this
 // package shows the approval to the person, runs the approver they choose and sends the same request again.
 
 import { WetsignAction } from './action.js';

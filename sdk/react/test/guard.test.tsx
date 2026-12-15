@@ -1,4 +1,4 @@
-// No mock here: the real @cb-sigma/wetsign upgrades <wetsign-guard> in the DOM emulator.
+// No mock here: the real wetsign upgrades <wetsign-guard> in the DOM emulator.
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

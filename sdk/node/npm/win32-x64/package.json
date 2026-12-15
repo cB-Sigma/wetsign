@@ -1,7 +1,7 @@
 {
-  "name": "@cb-sigma/wetsign-win32-x64",
+  "name": "wetsign-win32-x64",
   "version": "0.0.0",
-  "description": "The wetsign program for Windows (x64), used by @cb-sigma/wetsign-node.",
+  "description": "The wetsign program for Windows (x64), used by wetsign-node.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

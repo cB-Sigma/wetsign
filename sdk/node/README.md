@@ -1,4 +1,4 @@
-# @cb-sigma/wetsign-node
+# wetsign-node
 
 Some requests to your app should only go through when a person really meant them: deleting a project for good,
 adding an admin, changing who gets paid. This package holds such a request until the signed-in person approves it with
@@ -8,7 +8,7 @@ It is the Node side of [wetsign](https://github.com/cB-Sigma/wetsign). It works 
 other dependencies.
 
 ```sh
-npm install @cb-sigma/wetsign-node
+npm install wetsign-node
 ```
 
 Node 20 or later, on Linux, macOS or Windows (x64 or arm64). The install brings the `wetsign` program for your
@@ -21,7 +21,7 @@ The server. `identify` is the only part that is yours: it says who is signed in.
 ```js
 import express from 'express';
 import session from 'express-session';
-import { createWetsign } from '@cb-sigma/wetsign-node';
+import { createWetsign } from 'wetsign-node';
 
 const app = express();
 app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
@@ -62,11 +62,11 @@ app.listen(3000);
 ```
 
 The page. Send the protected request with `wetsignFetch` from the browser package
-[`@cb-sigma/wetsign`](https://www.npmjs.com/package/@cb-sigma/wetsign) instead of `fetch`. When the server asks for
+[`wetsign`](https://www.npmjs.com/package/wetsign) instead of `fetch`. When the server asks for
 an approval, it shows the person what they are approving, lets them approve, and sends the same request again.
 
 ```js
-import { wetsignFetch } from '@cb-sigma/wetsign';
+import { wetsignFetch } from 'wetsign';
 
 await wetsignFetch('/api/projects/p-7', { method: 'DELETE' });
 
@@ -79,7 +79,7 @@ await wetsignFetch('/api/admins', {
 
 Without a bundler, add `<script src="/.wetsign/wetsign.js"></script>` (served by `wetsign.handler()`) and call
 `wetsign.fetch(...)` the same way. With React, use
-[`@cb-sigma/wetsign-react`](https://www.npmjs.com/package/@cb-sigma/wetsign-react): `useWetsign()` gives you the same
+[`wetsign-react`](https://www.npmjs.com/package/wetsign-react): `useWetsign()` gives you the same
 `fetch`, plus a button and the set-up screen as components.
 
 That is all. The person approving sees **"Example portal: Delete project p-7 permanently"**, and your handler runs
@@ -277,7 +277,7 @@ the engine in its own snake_case format (`passwordFile` becomes `password_file`)
   `503` (nothing runs), and approvals in progress are lost unless you use Redis or Postgres. Call
   `await wetsign.ready()` at start to fail early if it cannot start, `wetsign.status()` for a health check, and
   `await wetsign.close()` to stop it.
-- **Where the program comes from.** npm installs `@cb-sigma/wetsign-<platform>-<arch>` with this package (an
+- **Where the program comes from.** npm installs `wetsign-<platform>-<arch>` with this package (an
   optional dependency, like esbuild's). If your install leaves optional dependencies out, set `WETSIGN_BIN` to the
   program's path or pass `binary`. The error message says the same.
 - **In Docker**, install with optional dependencies inside the image (not copied from a Mac), so the Linux program
@@ -297,7 +297,7 @@ The Express middleware is a thin layer over three methods you can call from anyt
 
 ```js
 import http from 'node:http';
-import { createWetsign, readRawBody, sendDenial } from '@cb-sigma/wetsign-node';
+import { createWetsign, readRawBody, sendDenial } from 'wetsign-node';
 
 const wetsign = createWetsign({ site: 'Example portal', origin: 'http://localhost:3000', identify: mySignIn });
 

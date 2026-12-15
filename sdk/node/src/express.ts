@@ -160,7 +160,7 @@ export class Wetsign<Req extends IncomingMessage = AnyRequest> extends WetsignCo
 
   /**
    * Protects one route: the handler runs only after a person approved this exact request, and it sees the stored,
-   * approved request. Until then the browser gets the approval challenge (401), which @cb-sigma/wetsign shows.
+   * approved request. Until then the browser gets the approval challenge (401), which wetsign shows.
    */
   guard(options: GuardOptions<Req>): Middleware<Req> {
     validateRoute({

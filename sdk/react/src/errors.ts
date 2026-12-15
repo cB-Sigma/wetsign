@@ -27,7 +27,7 @@ export class WetsignError extends Error {
 
   static override [Symbol.hasInstance](value: unknown): boolean {
     if (Function.prototype[Symbol.hasInstance].call(this, value)) return true;
-    // An error made by @cb-sigma/wetsign itself: the same fields, a different class object.
+    // An error made by wetsign itself: the same fields, a different class object.
     if (this !== WetsignError || !(value instanceof Error)) return false;
     const v = value as Error & Partial<Record<'code' | 'detail' | 'status', unknown>>;
     return (

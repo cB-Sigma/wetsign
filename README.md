@@ -58,11 +58,11 @@ flowchart LR
 **On the server** (Node and Express):
 
 ```sh
-npm install @cb-sigma/wetsign-node
+npm install wetsign-node
 ```
 
 ```js
-import { createWetsign } from '@cb-sigma/wetsign-node';
+import { createWetsign } from 'wetsign-node';
 
 const wetsign = createWetsign({
   site: 'Example',
@@ -84,11 +84,11 @@ app.delete(
 **On the page** (React):
 
 ```sh
-npm install @cb-sigma/wetsign-react
+npm install wetsign-react
 ```
 
 ```tsx
-import { WetsignGuard, useWetsign } from '@cb-sigma/wetsign-react';
+import { WetsignGuard, useWetsign } from 'wetsign-react';
 
 function DeleteProject({ id }) {
   const { fetch, waiting } = useWetsign();

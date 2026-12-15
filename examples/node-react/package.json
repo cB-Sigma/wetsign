@@ -11,9 +11,9 @@
     "test:e2e": "vite build && node test/e2e.cjs"
   },
   "dependencies": {
-    "@cb-sigma/wetsign": "file:../../web",
-    "@cb-sigma/wetsign-node": "file:../../sdk/node",
-    "@cb-sigma/wetsign-react": "file:../../sdk/react",
+    "wetsign": "file:../../web",
+    "wetsign-node": "file:../../sdk/node",
+    "wetsign-react": "file:../../sdk/react",
     "express": "5.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

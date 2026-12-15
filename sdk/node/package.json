@@ -1,5 +1,5 @@
 {
-  "name": "@cb-sigma/wetsign-node",
+  "name": "wetsign-node",
   "version": "0.1.0",
   "description": "A person's approval for the important actions of your Node app: Express middleware for wetsign.",
   "license": "Apache-2.0",

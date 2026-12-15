@@ -2,8 +2,8 @@ name: Release
 # A version tag (v1.2.3) publishes a release: the checks of ci.yml, the container image on GHCR for linux/amd64 and
 # linux/arm64 (ghcr.io/cb-sigma/wetsign:1.2.3, :1.2 and :latest; a prerelease tag such as v1.2.3-rc.1 only
 # :1.2.3-rc.1), a GitHub release with the wetsign binary for Linux, macOS and Windows, built by GoReleaser
-# (.goreleaser.yaml), and the npm packages (dist-tag next for a prerelease): @cb-sigma/wetsign (browser),
-# @cb-sigma/wetsign-react, @cb-sigma/wetsign-node and the six @cb-sigma/wetsign-<platform>-<arch> packages that carry
+# (.goreleaser.yaml), and the npm packages (dist-tag next for a prerelease): wetsign (browser),
+# wetsign-react, wetsign-node and the six wetsign-<platform>-<arch> packages that carry
 # the released binary for it.
 #
 # Two ways to cut one:
@@ -225,7 +225,7 @@ jobs:
           npm ci
           npm version "${REF#v}" --no-git-tag-version --allow-same-version
           # It needs exactly the browser package released with it.
-          npm pkg set "dependencies.@cb-sigma/wetsign=${REF#v}"
+          npm pkg set "dependencies.wetsign=${REF#v}"
           npm run build
       - name: Build the Node module and its platform packages
         if: steps.token.outputs.publish == 'true'
