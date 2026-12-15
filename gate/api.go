@@ -166,11 +166,16 @@ func (g *Gate) Check(r *http.Request, route Route, body []byte) (*Release, *Deni
 	}
 	tokens := r.Header.Values(HeaderApproval)
 	if len(tokens) == 0 {
+		// On an ask-when-suspected route, the score that made the gate ask is kept with the approval, for the
+		// audit stream and the application. It is never sent to the page.
+		var asked *Verdict
 		if route.When == WhenSuspected {
 			if !route.valid() {
 				return nil, g.denial(refuse(http.StatusForbidden, "misconfigured", "this route has no valid approval requirement"))
 			}
-			if v, ok := g.passes(ctx, r, route, id); ok {
+			v, ok := g.passes(ctx, r, route, id)
+			asked = &v
+			if ok {
 				return &Release{
 					Method: strings.ToUpper(r.Method), Host: strings.ToLower(r.Host), Path: r.URL.EscapedPath(), Query: r.URL.RawQuery,
 					ContentType: r.Header.Get("Content-Type"), ContentEncoding: r.Header.Get("Content-Encoding"), Body: body,
@@ -178,7 +183,7 @@ func (g *Gate) Check(r *http.Request, route Route, body []byte) (*Release, *Deni
 				}, nil
 			}
 		}
-		a, err := g.challenge(ctx, r, route, id, body, g.cfg.Mode != ModeAuthorizer)
+		a, err := g.challenge(ctx, r, route, id, body, g.cfg.Mode != ModeAuthorizer, asked)
 		if err != nil {
 			return nil, g.denial(err)
 		}
@@ -192,11 +197,15 @@ func (g *Gate) Check(r *http.Request, route Route, body []byte) (*Release, *Deni
 		return nil, g.denial(err)
 	}
 	a := rel.approval
-	return &Release{
+	out := &Release{
 		Method: a.Action.Method, Host: a.Action.Host, Path: a.Action.Path, Query: a.Action.Query,
 		ContentType: a.Action.ContentType, ContentEncoding: a.Action.ContentEncoding, Body: a.Body, Headers: a.Action.Headers,
 		Receipt: rel.receipt, Claims: rel.claims,
-	}, nil
+	}
+	if a.Asked != nil {
+		out.Score, out.Reasons = a.Asked.Score, a.Asked.Reasons
+	}
+	return out, nil
 }
 
 // ReadBody reads a request body up to the gate's limit. Over the limit it returns a Denial; the request is never

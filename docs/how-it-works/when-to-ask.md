@@ -188,7 +188,8 @@ Every request let through without asking is written to the [audit stream](../int
 If the audit record cannot be written, the request is not let through: the person is asked instead.
 
 A request that is asked goes the usual way (`wetsign.challenged`, then `wetsign.approved` and `wetsign.released`
-with a signed receipt).
+with a signed receipt). Its `wetsign.challenged` record carries the score and the reasons that made wetsign ask,
+and after the approval your handler gets the same score and reasons. The page is never told them.
 
 A request let through without asking has **no receipt**. Your handler can tell the two apart:
 

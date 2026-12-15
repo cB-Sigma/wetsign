@@ -40,8 +40,8 @@ let through, and the person is asked instead.
 | `method`, `host`, `path`, `message` | which action |
 | `action_digest` | base64url action digest: it joins every event of one action |
 | `approver`, `tier`, `required_tier` | which approver, what it proved, what was required |
-| `reason` | why something was refused; on `wetsign.passed`, the reasons behind the score, comma-separated |
-| `score` | on `wetsign.passed`: the score, 0 to 100 |
+| `reason` | why something was refused; on `wetsign.passed` and on a scored `wetsign.challenged`, the reasons behind the score, comma-separated |
+| `score` | on `wetsign.passed`, and on `wetsign.challenged` for a route with `when: suspected`: the score, 0 to 100 |
 | `receipt_id`, `receipt` | on `wetsign.released`: the signed receipt ([receipts](receipts.md)) |
 | `credential` | on enrolment events: the credential's ID, never key material |
 

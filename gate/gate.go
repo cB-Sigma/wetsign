@@ -216,28 +216,31 @@ const (
 
 // approval is the stored record.
 type approval struct {
-	ID           string                     `json:"id"`
-	Rev          int                        `json:"rev"`
-	State        string                     `json:"state"`
-	Action       Action                     `json:"action"`
-	ActionDigest []byte                     `json:"action_digest"`
-	Nonce        []byte                     `json:"nonce"`
-	Challenge    []byte                     `json:"challenge"`
-	Body         []byte                     `json:"body,omitempty"`
-	Required     Requirement                `json:"required"`
-	PolicyRef    string                     `json:"policy_ref,omitempty"`
-	CreatedAt    time.Time                  `json:"created_at"`
-	ExpiresAt    time.Time                  `json:"expires_at"`
-	Started      map[string]json.RawMessage `json:"started,omitempty"` // approver ID -> its private state
-	Attempts     int                        `json:"attempts,omitempty"`
-	Starts       int                        `json:"starts,omitempty"`
-	Approver     string                     `json:"approver,omitempty"`
-	Grade        Grade                      `json:"grade"`
-	Evidence     json.RawMessage            `json:"evidence,omitempty"`
-	ApprovedAt   time.Time                  `json:"approved_at"`
-	RedeemBy     time.Time                  `json:"redeem_by"`
-	TokenIssued  bool                       `json:"token_issued,omitempty"`
-	Reason       string                     `json:"reason,omitempty"`
+	ID           string      `json:"id"`
+	Rev          int         `json:"rev"`
+	State        string      `json:"state"`
+	Action       Action      `json:"action"`
+	ActionDigest []byte      `json:"action_digest"`
+	Nonce        []byte      `json:"nonce"`
+	Challenge    []byte      `json:"challenge"`
+	Body         []byte      `json:"body,omitempty"`
+	Required     Requirement `json:"required"`
+	PolicyRef    string      `json:"policy_ref,omitempty"`
+	CreatedAt    time.Time   `json:"created_at"`
+	ExpiresAt    time.Time   `json:"expires_at"`
+	// Asked is the automation score that made an ask-when-suspected route ask. Kept for the audit stream and the
+	// application; never sent to the page.
+	Asked       *Verdict                   `json:"asked,omitempty"`
+	Started     map[string]json.RawMessage `json:"started,omitempty"` // approver ID -> its private state
+	Attempts    int                        `json:"attempts,omitempty"`
+	Starts      int                        `json:"starts,omitempty"`
+	Approver    string                     `json:"approver,omitempty"`
+	Grade       Grade                      `json:"grade"`
+	Evidence    json.RawMessage            `json:"evidence,omitempty"`
+	ApprovedAt  time.Time                  `json:"approved_at"`
+	RedeemBy    time.Time                  `json:"redeem_by"`
+	TokenIssued bool                       `json:"token_issued,omitempty"`
+	Reason      string                     `json:"reason,omitempty"`
 }
 
 func approvalKey(id string) string { return "a:" + id }
@@ -392,7 +395,7 @@ func (rt Route) valid() bool {
 func (g *Gate) Mode() string { return g.cfg.Mode }
 
 // challenge stores the action and returns the pending approval, or a refusal.
-func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id Identity, body []byte, keepBody bool) (*approval, error) {
+func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id Identity, body []byte, keepBody bool, asked *Verdict) (*approval, error) {
 	if !route.valid() {
 		return nil, refuse(http.StatusForbidden, "misconfigured", "this route has no valid approval requirement")
 	}
@@ -446,7 +449,7 @@ func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id I
 	a := &approval{
 		ID: b64.EncodeToString(rnd[:16]), State: statePending, Action: act, ActionDigest: digest,
 		Nonce: rnd[16:], Challenge: deriveChallenge(rnd[16:], digest), Required: req, PolicyRef: ref,
-		CreatedAt: now, ExpiresAt: now.Add(g.cfg.ChallengeTTL),
+		CreatedAt: now, ExpiresAt: now.Add(g.cfg.ChallengeTTL), Asked: asked,
 	}
 	if keepBody {
 		a.Body = body
@@ -460,7 +463,11 @@ func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id I
 	if err := g.store.Create(ctx, approvalKey(a.ID), raw, a.ExpiresAt.Add(g.cfg.RedeemWindow)); err != nil {
 		return nil, refuse(http.StatusServiceUnavailable, "unavailable", "the approval store is not available")
 	}
-	if err := g.audit.Emit(ctx, g.event(audit.Challenged, a)); err != nil {
+	ev := g.event(audit.Challenged, a)
+	if asked != nil {
+		ev.Score, ev.Reason = &asked.Score, joinReasons(asked.Reasons)
+	}
+	if err := g.audit.Emit(ctx, ev); err != nil {
 		return nil, refuse(http.StatusServiceUnavailable, "unavailable", "the audit sink is not available")
 	}
 	return a, nil

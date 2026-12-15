@@ -985,3 +985,40 @@ func TestARequestThatNamesItselfAnAgentIsAsked(t *testing.T) {
 		}
 	}
 }
+
+func TestTheScoreThatMadeTheGateAskIsKeptForTheApplicationAndTheAudit(t *testing.T) {
+	h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
+	var got *Release
+	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = Released(r.Context()) })))
+	ev := h.evidence("alice", map[string]bool{"decoy_pressed": true}, human)
+	h.clk.add(5 * time.Second)
+	w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("a pressed decoy was not asked: %d", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "decoy") || strings.Contains(w.Body.String(), "score") {
+		t.Fatalf("the page was told why it was asked: %s", w.Body)
+	}
+	var seen bool
+	for _, line := range strings.Split(strings.TrimSpace(h.events.String()), "\n") {
+		var e audit.Event
+		if json.Unmarshal([]byte(line), &e) == nil && e.Event == audit.Challenged {
+			seen = e.Score != nil && *e.Score == 100 && strings.Contains(e.Reason, "decoy_pressed")
+		}
+	}
+	if !seen {
+		t.Fatalf("the challenged record does not carry the score and the reason: %s", h.events)
+	}
+	var cb challengeBody
+	if err := json.Unmarshal(w.Body.Bytes(), &cb); err != nil {
+		t.Fatal(err)
+	}
+	token := h.approve(cb.Wetsign.Approval.ID, "alice", "pk")
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderApproval, token); w.Code != 200 {
+		t.Fatalf("approved retry: %d %s", w.Code, w.Body)
+	}
+	if got == nil || got.Passed || got.Score != 100 || len(got.Reasons) != 1 || got.Reasons[0] != "decoy_pressed" {
+		t.Fatalf("the application was not told why the person was asked: %+v", got)
+	}
+}
