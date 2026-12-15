@@ -96,7 +96,7 @@ routes:
   - match: POST /api/pay
     tier: 1
     summary:
-      verb: "Pay ₹{{.form.amount}} to {{.form.payee}}"
+      message: "Pay ₹{{.form.amount}} to {{.form.payee}}"
       risk: payment
       fields:
         - {label: Payee, value: "{{.form.payee}}"}
@@ -157,7 +157,7 @@ mux.Handle("POST /api/pay", g.Guard(gate.Route{
 		if err != nil {
 			return gate.Summary{}, err
 		}
-		return gate.Summary{Verb: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
+		return gate.Summary{Message: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
 	},
 })(http.HandlerFunc(pay)))
 log.Fatal(http.ListenAndServe(":8080", mux))

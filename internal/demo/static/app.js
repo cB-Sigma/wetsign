@@ -83,9 +83,9 @@
     const box = $('#receipt');
     const r = state.receipt;
     if (box && r) {
-      const verb = document.createElement('p');
-      verb.className = 'verb';
-      verb.textContent = r.verb;
+      const message = document.createElement('p');
+      message.className = 'message';
+      message.textContent = r.message;
       const dl = document.createElement('dl');
       dl.className = 'facts';
       const rows = [
@@ -99,7 +99,7 @@
         dd.textContent = v;
         dl.append(dt, dd);
       }
-      box.replaceChildren(verb, dl);
+      box.replaceChildren(message, dl);
     }
   };
 

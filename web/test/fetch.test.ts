@@ -35,9 +35,9 @@ describe('challenge detection', () => {
   });
 
   it('ignores a 401 of another problem type, or without an approval ID', async () => {
-    const other = json(401, { type: 'about:blank', wetsign: { approval: { id: 'x', summary: { verb: 'v' } } } }, 'application/problem+json');
+    const other = json(401, { type: 'about:blank', wetsign: { approval: { id: 'x', summary: { message: 'v' } } } }, 'application/problem+json');
     expect(await readChallenge(other)).toBeNull();
-    const noId = json(401, { type: 'urn:wetsign:problem:approval-required', wetsign: { approval: { summary: { verb: 'v' } } } }, 'application/problem+json');
+    const noId = json(401, { type: 'urn:wetsign:problem:approval-required', wetsign: { approval: { summary: { message: 'v' } } } }, 'application/problem+json');
     expect(await readChallenge(noId)).toBeNull();
     expect(await readChallenge(json(403, { type: 'urn:wetsign:problem:approval-required' }))).toBeNull();
     const { f, calls } = mockFetch(() => other.clone());

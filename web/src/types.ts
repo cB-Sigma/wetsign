@@ -11,7 +11,7 @@ export interface SummaryField {
 }
 
 export interface Summary {
-  verb: string;
+  message: string;
   risk: string;
   site?: string;
   fields?: SummaryField[];

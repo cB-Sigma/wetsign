@@ -299,7 +299,7 @@ func (g *Gate) event(name string, a *approval) audit.Event {
 	if a != nil {
 		e.Approval, e.Subject = a.ID, a.Action.Subject
 		e.Method, e.Host, e.Path = a.Action.Method, a.Action.Host, a.Action.Path
-		e.ActionDigest, e.Verb = b64.EncodeToString(a.ActionDigest), a.Action.Summary.Verb
+		e.ActionDigest, e.Message = b64.EncodeToString(a.ActionDigest), a.Action.Summary.Message
 		e.Required = int(a.Required.Tier)
 		e.Approver, e.Tier = a.Approver, int(a.Grade.Tier)
 	}

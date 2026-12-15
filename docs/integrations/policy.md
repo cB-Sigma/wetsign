@@ -39,7 +39,7 @@ The gate posts to `{url}/v1/data/{path}` with this `input`:
 ```text
 input.phase      "challenge" or "release"
 input.subject    the signed-in user
-input.action     method, host, path, query, content_type, risk, verb, fields (an object by label), digest
+input.action     method, host, path, query, content_type, risk, message, fields (an object by label), digest
 input.baseline   tier and verified_separation the route demands
 input.approval   release only: approver, kind, tier, binding, separation, display, approved_at
 ```

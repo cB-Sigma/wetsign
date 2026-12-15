@@ -172,7 +172,7 @@ func session() *gate.Session {
 		ch[i] = byte(i + 0xa0)
 	}
 	return &gate.Session{ApprovalID: "ap1", Challenge: ch, CreatedAt: time.Now(), ExpiresAt: time.Now().Add(3 * time.Minute),
-		Action: gate.Action{Subject: "alice", Summary: gate.Summary{Verb: "Pay ₹5,000 to Acme Ltd", Risk: "payment", Site: "Portal",
+		Action: gate.Action{Subject: "alice", Summary: gate.Summary{Message: "Pay ₹5,000 to Acme Ltd", Risk: "payment", Site: "Portal",
 			Fields: []gate.Field{{Label: "Account", Value: "XX12 & co=1"}}}}}
 }
 
@@ -367,7 +367,7 @@ func TestThroughGate(t *testing.T) {
 	mux.Handle(g.Prefix(), g.Handler())
 	mux.Handle("POST /pay", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay},
 		Summarize: func(*http.Request, []byte) (gate.Summary, error) {
-			return gate.Summary{Verb: "Pay", Risk: "payment"}, nil
+			return gate.Summary{Message: "Pay", Risk: "payment"}, nil
 		}})(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
 	do := func(method, path, body string, hdr ...string) map[string]any {

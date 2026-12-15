@@ -111,7 +111,7 @@ func (s *Server) summarizePay(r *http.Request, body []byte) (gate.Summary, error
 		return gate.Summary{}, err
 	}
 	return gate.Summary{
-		Verb: "Pay " + rupees(p.Amount) + " to " + p.Payee, Risk: "payment", Site: SiteName,
+		Message: "Pay " + rupees(p.Amount) + " to " + p.Payee, Risk: "payment", Site: SiteName,
 		Fields: []gate.Field{{Label: "Payee", Value: p.Payee}, {Label: "Amount", Value: rupees(p.Amount)}},
 	}, nil
 }
@@ -167,7 +167,7 @@ func (s *Server) summarizeFiling(r *http.Request, body []byte) (gate.Summary, er
 		return gate.Summary{}, err
 	}
 	return gate.Summary{
-		Verb: "Submit " + f.Form + " for " + f.Period, Risk: "submit", Site: SiteName,
+		Message: "Submit " + f.Form + " for " + f.Period, Risk: "submit", Site: SiteName,
 		Fields: []gate.Field{
 			{Label: "Form", Value: f.Form + " (" + filingForms[f.Form] + ")"},
 			{Label: "Period", Value: periodWords(f.Period)},
@@ -187,7 +187,7 @@ func (s *Server) summarizeDelete(r *http.Request, body []byte) (gate.Summary, er
 		return gate.Summary{}, err
 	}
 	return gate.Summary{
-		Verb: "Delete account permanently", Risk: "delete", Site: SiteName,
+		Message: "Delete account permanently", Risk: "delete", Site: SiteName,
 		Fields: []gate.Field{{Label: "Account", Value: id.Subject}, {Label: "Effect", Value: "All records removed; cannot be undone"}},
 	}, nil
 }
@@ -278,7 +278,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 
 type receiptView struct {
 	ID              string `json:"id"`
-	Verb            string `json:"verb"`
+	Message         string `json:"message"`
 	Approver        string `json:"approver"`
 	ApproverWords   string `json:"approver_words"`
 	Tier            int    `json:"tier"`
@@ -348,7 +348,7 @@ func describe(rc *receipt.Receipt) (*receiptView, error) {
 		words = rc.Approval.Kind
 	}
 	return &receiptView{
-		ID: rc.ID, Verb: sum.Verb, Approver: rc.Approval.Approver, ApproverWords: words,
+		ID: rc.ID, Message: sum.Message, Approver: rc.Approval.Approver, ApproverWords: words,
 		Tier: int(grade.Tier), TierWords: tierWords[grade.Tier],
 		Binding: string(grade.Binding), BindingWords: bindingWords(grade.Binding),
 		Separation: string(grade.Separation), SeparationWords: separationWords(grade.Separation),

@@ -73,5 +73,5 @@ approvers:
 
 ## What the service must show
 
-`summary.verb`, `summary.site` and every field, as plain text, never as HTML. A short fingerprint of the challenge
+`summary.message`, `summary.site` and every field, as plain text, never as HTML. A short fingerprint of the challenge
 (its first eight hex digits, for example) makes an approval of the wrong request noticeable.

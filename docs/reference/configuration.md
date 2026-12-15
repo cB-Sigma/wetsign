@@ -74,7 +74,7 @@ Each route gates one method and path.
 | `routes[].match` | `"METHOD /path"` | **required** | A Go `net/http` pattern with a method: `POST /api/pay`, `DELETE /accounts/{id}`. Listing the same pattern twice is an error. |
 | `routes[].tier` | 1, 2 or 3 | **required** | The baseline requirement. Policy can raise it. |
 | `routes[].verified_separation` | bool | `false` | Demand separation verified by the gate. Today only an attested hardware key meets it. |
-| `routes[].summary.verb` | template | **required** | The action in plain, risk-worded language: `"Pay ₹{{.form.amount}} to {{.form.payee}}"`. At most 120 characters after rendering. |
+| `routes[].summary.message` | template | **required** | The action in plain, risk-worded language: `"Pay ₹{{.form.amount}} to {{.form.payee}}"`. At most 120 characters after rendering. |
 | `routes[].summary.risk` | string | none | `payment`, `delete`, `sign`, `submit`, `change` or `other`. |
 | `routes[].summary.fields[].label` | string | | A fixed label, no template, at most 40 characters. |
 | `routes[].summary.fields[].value` | template | | At most 200 characters. Up to 12 fields. |

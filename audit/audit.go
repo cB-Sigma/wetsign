@@ -35,7 +35,7 @@ type Event struct {
 	Path     string    `json:"path,omitempty"`
 	// ActionDigest is the base64url action digest: it joins every event of one action.
 	ActionDigest string `json:"action_digest,omitempty"`
-	Verb         string `json:"verb,omitempty"`
+	Message      string `json:"message,omitempty"`
 	Approver     string `json:"approver,omitempty"`
 	Tier         int    `json:"tier,omitempty"`
 	Required     int    `json:"required_tier,omitempty"`

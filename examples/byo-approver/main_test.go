@@ -22,7 +22,7 @@ func session() *gate.Session {
 	_, _ = rand.Read(ch)
 	return &gate.Session{ApprovalID: "ap1", Challenge: ch, ActionDigest: make([]byte, 32), ExpiresAt: time.Now().Add(time.Minute),
 		Required: gate.Requirement{Tier: gate.TierPresenceDisplay},
-		Action:   gate.Action{Subject: "alice", Host: "portal.test", Summary: gate.Summary{Verb: "Pay \x1b[2Jnobody", Risk: "payment", Fields: []gate.Field{{Label: "Amount", Value: "5"}}}}}
+		Action:   gate.Action{Subject: "alice", Host: "portal.test", Summary: gate.Summary{Message: "Pay \x1b[2Jnobody", Risk: "payment", Fields: []gate.Field{{Label: "Amount", Value: "5"}}}}}
 }
 
 // The reference service and the gate's client agree on the contract, signatures included.

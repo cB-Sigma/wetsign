@@ -140,7 +140,7 @@ func newWorld(t *testing.T, dialect, prefix string) *world {
 	}
 	w.g = g
 	a, err := New(Config{Gate: g, Dialect: dialect, PathPrefix: prefix, Routes: []proxy.Route{{Pattern: "POST /api/pay",
-		Require: gate.Requirement{Tier: gate.TierFriction}, Summary: summary.Template{Verb: "Pay {{.json.amount}}", Risk: "payment"}}}})
+		Require: gate.Requirement{Tier: gate.TierFriction}, Summary: summary.Template{Message: "Pay {{.json.amount}}", Risk: "payment"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func (w *world) exercise() {
 	}
 	p := problemOf(t, r)
 	if r.Status != 401 || r.Header.Get("Content-Type") != "application/problem+json" || p.Type != gate.ProblemApprovalRequired ||
-		p.Wetsign.Approval.ID == "" || p.Wetsign.Approval.Summary.Verb != "Pay 5000" ||
+		p.Wetsign.Approval.ID == "" || p.Wetsign.Approval.Summary.Message != "Pay 5000" ||
 		!strings.Contains(r.Header.Get("WWW-Authenticate"), `wetsign_approval="`+p.Wetsign.Approval.ID+`"`) {
 		t.Fatalf("2. challenge: %d %v %s", r.Status, r.Header, r.Body)
 	}

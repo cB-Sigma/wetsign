@@ -26,7 +26,7 @@ refuses it, the action is refused.
 ```json
 {"time":"2026-12-15T10:00:00Z","event":"wetsign.released","approval":"kX3v...Q","subject":"alice",
  "method":"POST","host":"portal.example","path":"/api/pay","action_digest":"base64url",
- "verb":"Pay ₹5,000 to Acme Ltd","approver":"passkey","tier":1,"required_tier":1,
+ "message":"Pay ₹5,000 to Acme Ltd","approver":"passkey","tier":1,"required_tier":1,
  "receipt_id":"...","receipt":"eyJ..."}
 ```
 
@@ -35,7 +35,7 @@ refuses it, the action is refused.
 | `time`, `event` | always present |
 | `approval` | the approval ID |
 | `subject` | who, as your identity source said |
-| `method`, `host`, `path`, `verb` | which action |
+| `method`, `host`, `path`, `message` | which action |
 | `action_digest` | base64url action digest: it joins every event of one action |
 | `approver`, `tier`, `required_tier` | which approver, what it proved, what was required |
 | `reason` | why something was refused |

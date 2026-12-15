@@ -89,10 +89,11 @@ type Identity struct {
 }
 
 type Route struct {
-	Match              string           `yaml:"match"`
-	Tier               int              `yaml:"tier"`
-	VerifiedSeparation bool             `yaml:"verified_separation"`
-	Summary            summary.Template `yaml:"summary"`
+	Match              string `yaml:"match"`
+	Tier               int    `yaml:"tier"`
+	VerifiedSeparation bool   `yaml:"verified_separation"`
+	// Message, Risk, Fields and AllowUnshownBody say how the action reads to a person: see summary.Template.
+	summary.Template `yaml:",inline"`
 	// BindHeaders names request headers that are part of the action: stored, compared on the retry and forwarded
 	// from the stored copy. List every header the application reads to decide what it acts on.
 	BindHeaders []string `yaml:"bind_headers"`

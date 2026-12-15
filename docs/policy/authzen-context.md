@@ -46,7 +46,7 @@ releasing an approval weaker than the one it demanded.
       "query": "",
       "content_type": "application/json",
       "action_digest": "q1pWv6bR2b4Yw3d5kq9cX0n4m8Zt1a7sE2uP6hJ3cLk",
-      "verb": "Pay 25000 to Acme Ltd",
+      "message": "Pay 25000 to Acme Ltd",
       "fields": {"amount": "25000", "payee": "Acme Ltd"}
     }
   },
@@ -67,7 +67,7 @@ releasing an approval weaker than the one it demanded.
 - `resource.type` is `wetsign_action` unless configured otherwise. `resource.id` is host and path.
 - `action_digest` is the action digest of the specification (base64url, no padding). It identifies the exact
   action; any change to the request changes it.
-- `verb` and `fields` are the summary the person is shown. Fields are an object keyed by label; a summary with two
+- `message` and `fields` are the summary the person is shown. Fields are an object keyed by label; a summary with two
   fields of the same label is refused rather than sent ambiguously.
 - `baseline_tier` (1 to 3) and `baseline_verified_separation` are the route's own requirement.
 

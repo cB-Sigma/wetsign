@@ -26,7 +26,7 @@ export function approval(over: Partial<ApprovalView> = {}): ApprovalView {
     challenge: 'Y2hhbGxlbmdl',
     action_digest: 'ZGlnZXN0',
     required: { tier: 1 },
-    summary: { verb: 'Pay ₹5,000 to Acme Ltd', risk: 'payment', site: 'Seva demo portal', fields: [{ label: 'Payee', value: 'Acme Ltd' }, { label: 'Amount', value: '₹5,000' }] },
+    summary: { message: 'Pay ₹5,000 to Acme Ltd', risk: 'payment', site: 'Seva demo portal', fields: [{ label: 'Payee', value: 'Acme Ltd' }, { label: 'Amount', value: '₹5,000' }] },
     expires_at: Math.floor(Date.now() / 1000) + 180,
     approvers: [
       { id: 'passkey', kind: 'webauthn', label: 'Passkey on this device', tier: 1, usable: true },

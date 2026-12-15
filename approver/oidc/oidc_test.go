@@ -270,7 +270,7 @@ func newWorld(t *testing.T, idp *fakeIDP, cfgs ...Config) *world {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	sum := func(_ *http.Request, body []byte) (gate.Summary, error) {
-		return gate.Summary{Verb: "Submit filing " + string(body), Risk: "submit"}, nil
+		return gate.Summary{Message: "Submit filing " + string(body), Risk: "submit"}, nil
 	}
 	h := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		w.mu.Lock()

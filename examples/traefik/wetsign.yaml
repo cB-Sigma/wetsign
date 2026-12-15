@@ -20,11 +20,10 @@ identity:
 routes:
   - match: POST /api/pay
     tier: 1
-    summary:
-      verb: "Pay {{.json.amount}} to {{.json.payee}}"
-      risk: payment
-      fields:
-        - {label: Payee, value: "{{.json.payee}}"}
+    message: "Pay {{.json.amount}} to {{.json.payee}}"
+    risk: payment
+    fields:
+      - {label: Payee, value: "{{.json.payee}}"}
 
 approvers:
   builtin:

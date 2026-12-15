@@ -133,7 +133,7 @@ describe('<wetsign-dialog>', () => {
     const evil = '<img src=x onerror="window.__pwned=1">';
     const { root } = open(
       approval({
-        summary: { verb: 'Pay ' + evil, risk: 'payment', site: '<b>site</b>', fields: [{ label: '<i>Payee</i>', value: evil }] },
+        summary: { message: 'Pay ' + evil, risk: 'payment', site: '<b>site</b>', fields: [{ label: '<i>Payee</i>', value: evil }] },
         approvers: [{ id: 'passkey', kind: 'webauthn', label: '<u>x</u>', tier: 1, usable: true }],
       }),
     );
@@ -145,11 +145,11 @@ describe('<wetsign-dialog>', () => {
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
   });
 
-  it('shows the site, verb, fields, tier, advisory, approvers and countdown', () => {
+  it('shows the site, message, fields, tier, advisory, approvers and countdown', () => {
     const { root } = open(approval({ required: { tier: 3 } }), '/security');
     const dialog = root.querySelector('dialog')!;
-    expect(dialog.getAttribute('aria-labelledby')).toBe('wetsign-verb');
-    expect(root.getElementById('wetsign-verb')!.textContent).toBe('Pay ₹5,000 to Acme Ltd');
+    expect(dialog.getAttribute('aria-labelledby')).toBe('wetsign-message');
+    expect(root.getElementById('wetsign-message')!.textContent).toBe('Pay ₹5,000 to Acme Ltd');
     expect(root.querySelector('.site')!.textContent).toBe('Seva demo portal');
     expect(Array.from(root.querySelectorAll('dt, dd')).map((n) => n.textContent)).toEqual(['Payee', 'Acme Ltd', 'Amount', '₹5,000']);
     expect(root.textContent).toContain('Required: Approve on your phone');

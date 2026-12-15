@@ -20,7 +20,7 @@ go get github.com/cB-Sigma/wetsign@v0.1.0
 | `gate.Released(ctx) *Release` | The release a handler is running under, or nil when it was not reached through the gate. |
 | `Route` | `Require` (a `Requirement`) and `Summarize(r, body) (Summary, error)`, run on every attempt. |
 | `Requirement` | `Tier` and `VerifiedSeparation`. |
-| `Summary`, `Field` | `Verb`, `Risk`, `Site`, `Fields`: what the person sees, built on the server. |
+| `Summary`, `Field` | `Message`, `Risk`, `Site`, `Fields`: what the person sees, built on the server. |
 | `Tier` | `TierFriction` (1), `TierPresence` (2), `TierPresenceDisplay` (3). |
 | `Grade`, `Assurance` | `Tier` with `Binding`, `Separation`, `Display`: `Verified`, `Asserted` or `AssuranceNone`. |
 | `Identity`, `IdentityFunc` | `Subject`, `DisplayName`, `AuthTime`: your sign-in tells the gate who is asking. |
@@ -87,7 +87,7 @@ mux.Handle("POST /api/pay", g.Guard(gate.Route{
 		if err != nil {
 			return gate.Summary{}, err
 		}
-		return gate.Summary{Verb: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
+		return gate.Summary{Message: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
 	},
 })(http.HandlerFunc(pay)))
 ```

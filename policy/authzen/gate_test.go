@@ -71,7 +71,7 @@ func newSite(t *testing.T, policy gate.Policy) *site {
 	mux.Handle("POST /pay", g.Guard(gate.Route{
 		Require: gate.Requirement{Tier: gate.TierFriction},
 		Summarize: func(_ *http.Request, body []byte) (gate.Summary, error) {
-			return gate.Summary{Verb: "Pay " + string(body), Risk: "payment", Fields: []gate.Field{{Label: "amount", Value: string(body)}}}, nil
+			return gate.Summary{Message: "Pay " + string(body), Risk: "payment", Fields: []gate.Field{{Label: "amount", Value: string(body)}}}, nil
 		},
 	})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		s.mu.Lock()

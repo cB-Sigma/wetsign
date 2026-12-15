@@ -107,16 +107,14 @@ flowchart LR
 routes:
   - match: POST /filings
     tier: 3                          # approve on the phone
-    summary:
-      verb: "Submit {{.json.form}} for {{.json.period}}"
+    message: "Submit {{.json.form}} for {{.json.period}}"
   - match: DELETE /account
     tier: 2                          # touch a security key
     verified_separation: true
-    summary:
-      verb: Delete account permanently
+    message: Delete account permanently
 ```
 
-`verb` is the sentence the person sees. Your application's own code does not change.
+`message` is the sentence the person sees. Your application's own code does not change.
 
 There are three ways to put wetsign in place. Pick the one that matches what you run.
 
@@ -146,7 +144,7 @@ mux.Handle("POST /api/filing", g.Guard(gate.Route{
 		if err := json.Unmarshal(body, &f); err != nil { // the same bytes your handler will read
 			return gate.Summary{}, err
 		}
-		return gate.Summary{Verb: "Submit " + f.Form + " for " + f.Period, Risk: "submit"}, nil
+		return gate.Summary{Message: "Submit " + f.Form + " for " + f.Period, Risk: "submit"}, nil
 	},
 })(http.HandlerFunc(submitFiling)))
 log.Fatal(http.ListenAndServe(":8080", mux))

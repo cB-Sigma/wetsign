@@ -14,25 +14,22 @@ identity:
 routes:
   - match: POST /api/pay
     tier: 1
-    summary:
-      verb: "Pay ₹{{.form.amount}} to {{.form.payee}}"
-      risk: payment
-      fields:
-        - {label: Payee, value: "{{.form.payee}}"}
-        - {label: Amount, value: "₹{{.form.amount}}"}
+    message: "Pay ₹{{.form.amount}} to {{.form.payee}}"
+    risk: payment
+    fields:
+      - {label: Payee, value: "{{.form.payee}}"}
+      - {label: Amount, value: "₹{{.form.amount}}"}
   - match: POST /api/filings/{id}/submit
     tier: 3
-    summary:
-      verb: "Submit {{.json.form}} for {{.json.period}}"
-      risk: submit
-      fields:
-        - {label: Filing, value: "{{.path.id}}"}
+    message: "Submit {{.json.form}} for {{.json.period}}"
+    risk: submit
+    fields:
+      - {label: Filing, value: "{{.path.id}}"}
   - match: DELETE /api/account
     tier: 2
     verified_separation: true          # only an attested hardware key
-    summary:
-      verb: Delete account permanently
-      risk: delete
+    message: Delete account permanently
+    risk: delete
 
 approvers:
   builtin:

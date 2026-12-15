@@ -331,7 +331,7 @@ func TestPayEndToEnd(t *testing.T) {
 	body := "payee=Acme+Ltd&amount=5000"
 	c := b.challenge("/api/pay", form, body)
 	sum := c.approval["summary"].(map[string]any)
-	if sum["verb"] != "Pay ₹5,000 to Acme Ltd" || sum["risk"] != "payment" || sum["site"] != SiteName {
+	if sum["message"] != "Pay ₹5,000 to Acme Ltd" || sum["risk"] != "payment" || sum["site"] != SiteName {
 		t.Fatalf("summary: %v", sum)
 	}
 	fields, _ := json.Marshal(sum["fields"])
@@ -355,7 +355,7 @@ func TestPayEndToEnd(t *testing.T) {
 		t.Fatalf("log: %+v", st.Log)
 	}
 	rv := st.Receipt
-	if rv == nil || rv.Tier != 1 || rv.Binding != "verified" || rv.Separation != "none" || rv.Display != "none" || rv.Verb != "Pay ₹5,000 to Acme Ltd" {
+	if rv == nil || rv.Tier != 1 || rv.Binding != "verified" || rv.Separation != "none" || rv.Display != "none" || rv.Message != "Pay ₹5,000 to Acme Ltd" {
 		t.Fatalf("receipt: %+v", rv)
 	}
 	if !strings.Contains(events.String(), `"event":"wetsign.released"`) {
@@ -463,14 +463,14 @@ func TestPhoneFilingEndToEnd(t *testing.T) {
 	body := `{"form":"GSTR-3B","period":"2026-11","tax":1200}`
 	c := b.challenge("/api/filing", "application/json", body)
 	sum := c.approval["summary"].(map[string]any)
-	if sum["verb"] != "Submit GSTR-3B for 2026-11" || sum["risk"] != "submit" {
+	if sum["message"] != "Submit GSTR-3B for 2026-11" || sum["risk"] != "submit" {
 		t.Fatalf("summary: %v", sum)
 	}
 	start := b.postJSON("/.wetsign/approvals/"+c.id+"/start", map[string]string{"approver": "phone"})
 	link := start.json()["client"].(map[string]any)["url"].(string)
 	parts := strings.Split(link[strings.Index(link, "#")+1:], ".")
 	view := phone.postJSON("/.wetsign/x/builtin/phone/view", map[string]string{"approval": parts[1], "token": parts[2]})
-	if view.json()["summary"].(map[string]any)["verb"] != "Submit GSTR-3B for 2026-11" {
+	if view.json()["summary"].(map[string]any)["message"] != "Submit GSTR-3B for 2026-11" {
 		t.Fatalf("phone view: %s", view.body)
 	}
 	vo, _ := json.Marshal(view.json()["options"])
@@ -518,7 +518,7 @@ func TestHardwareKeyDeletesTheAccount(t *testing.T) {
 		t.Fatalf("delete: %d %s", r.code, r.body)
 	}
 	rv := b.state().Receipt
-	if rv.Tier != 2 || rv.Separation != "verified" || rv.Verb != "Delete account permanently" {
+	if rv.Tier != 2 || rv.Separation != "verified" || rv.Message != "Delete account permanently" {
 		t.Fatalf("key receipt: %+v", rv)
 	}
 	// An unattested key is not a hardware key.

@@ -90,7 +90,7 @@ action_digest = SHA-256(
  || LP(content_type) || LP(content_encoding)
  || LP(body_sha256) || V(body_length)
  || LP(subject)
- || LP(summary.verb) || LP(summary.risk) || LP(summary.site)
+ || LP(summary.message) || LP(summary.risk) || LP(summary.site)
  || V(number of summary fields)
  || for each field in order: LP(label) || LP(value)
  || V(number of bound headers)
@@ -120,7 +120,7 @@ action digest, so the text that was approved cannot be exchanged for other text.
 
 | Member | Meaning |
 |---|---|
-| `verb` | The action in plain, risk-worded language: "Pay ₹5,000 to Acme Ltd", "Delete account permanently". Never "Submit" or "Continue". At most 120 characters. |
+| `message` | The action in plain, risk-worded language: "Pay ₹5,000 to Acme Ltd", "Delete account permanently". Never "Submit" or "Continue". At most 120 characters. |
 | `risk` | One of `payment`, `delete`, `sign`, `submit`, `change`, `other`. |
 | `site` | The name of the requester. Always shown. |
 | `fields` | Up to 12 pairs of `label` (at most 40 characters) and `value` (at most 200). Structured values with fixed meanings, not free text. |
@@ -173,7 +173,7 @@ Cache-Control: no-store
       "challenge": "base64url(challenge)",
       "action_digest": "base64url(action_digest)",
       "required": { "tier": 2, "verified_separation": true },
-      "summary": { "verb": "Delete account permanently", "risk": "delete", "site": "Example portal", "fields": [] },
+      "summary": { "message": "Delete account permanently", "risk": "delete", "site": "Example portal", "fields": [] },
       "expires_at": 1797346980,
       "approvers": [ { "id": "security-key", "kind": "webauthn-key", "label": "Security key", "tier": 2, "usable": true } ]
     }
@@ -336,7 +336,7 @@ EdDSA (Ed25519) or ES256. Its payload:
     "method": "POST", "host": "portal.example", "path": "/api/delete-account", "query": "",
     "content_type": "application/json", "content_encoding": "",
     "content_digest": "sha-256=:...:", "content_length": 2,
-    "summary": { "verb": "Delete account permanently", "risk": "delete", "site": "Example portal" },
+    "summary": { "message": "Delete account permanently", "risk": "delete", "site": "Example portal" },
     "digest": "base64url(action_digest)", "digest_alg": "wetsign-action-v1"
   },
   "challenge": { "id": "approval id", "nonce": "base64url", "value": "base64url", "alg": "wetsign-challenge-v1" },

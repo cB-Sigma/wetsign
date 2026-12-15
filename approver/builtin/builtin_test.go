@@ -78,7 +78,7 @@ func newWorld(t *testing.T, mut func(*Config)) *world {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	sum := func(_ *http.Request, body []byte) (gate.Summary, error) {
-		return gate.Summary{Verb: "Submit filing " + string(body), Risk: "submit"}, nil
+		return gate.Summary{Message: "Submit filing " + string(body), Risk: "submit"}, nil
 	}
 	h := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		w.mu.Lock()
@@ -557,7 +557,7 @@ func TestPhoneApproval(t *testing.T) {
 		t.Fatal("the action was shown for a wrong token")
 	}
 	st, view := w.phoneCall("phone/view", map[string]string{"approval": c.id, "token": token}, "")
-	if st != 200 || view["summary"].(map[string]any)["verb"] != `Submit filing {"form":"GSTR-3B"}` {
+	if st != 200 || view["summary"].(map[string]any)["message"] != `Submit filing {"form":"GSTR-3B"}` {
 		t.Fatalf("phone view: %d %v", st, view)
 	}
 	opts, _ := json.Marshal(view["options"])

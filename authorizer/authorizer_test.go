@@ -23,7 +23,7 @@ func setup(t *testing.T, dialect, prefix string) (*Authorizer, *gate.Gate) {
 		t.Fatal(err)
 	}
 	a, err := New(Config{Gate: g, Dialect: dialect, PathPrefix: prefix, Routes: []proxy.Route{{Pattern: "POST /api/pay",
-		Require: gate.Requirement{Tier: gate.TierFriction}, Summary: summary.Template{Verb: "Pay {{.json.amount}}", Risk: "payment"}}}})
+		Require: gate.Requirement{Tier: gate.TierFriction}, Summary: summary.Template{Message: "Pay {{.json.amount}}", Risk: "payment"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestAuthorizerDeniesThenComparesDigests(t *testing.T) {
 			a, g := setup(t, dialect, prefix)
 			w := check(a, dialect, `{"amount":5000}`)
 			pr := gatetest.Parse(w)
-			if w.Code != 401 || pr.Wetsign.Approval.Summary.Verb != "Pay 5000" || !strings.Contains(w.Header().Get("WWW-Authenticate"), "wetsign_approval") {
+			if w.Code != 401 || pr.Wetsign.Approval.Summary.Message != "Pay 5000" || !strings.Contains(w.Header().Get("WWW-Authenticate"), "wetsign_approval") {
 				t.Fatalf("challenge: %d %s", w.Code, w.Body)
 			}
 			tok := gatetest.Approve(t, g.Handler(), origin, pr.Wetsign.Approval.ID, "alice", "pk")

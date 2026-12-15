@@ -33,7 +33,7 @@ curl -s -X POST 'http://localhost:8181/v1/data/wetsign/decision?provenance=false
     "phase": "challenge",
     "subject": "alice@example.com",
     "action": {"method": "POST", "host": "portal.example", "path": "/payments", "query": "",
-               "content_type": "application/json", "risk": "payment", "verb": "Pay 25000 to Acme Ltd",
+               "content_type": "application/json", "risk": "payment", "message": "Pay 25000 to Acme Ltd",
                "fields": {"amount": "25000", "payee": "Acme Ltd"}, "digest": "..."},
     "baseline": {"tier": 1, "verified_separation": false}
   }
@@ -58,7 +58,7 @@ reference.
 ```text
 input.phase                 "challenge" before approval, "release" just before the action runs
 input.subject               the signed-in user
-input.action                method, host, path, query, content_type, risk, verb, fields (object by label), digest
+input.action                method, host, path, query, content_type, risk, message, fields (object by label), digest
 input.baseline              tier and verified_separation the route demands
 input.approval              release only: approver, kind, tier, binding, separation, display, approved_at
 ```

@@ -66,7 +66,7 @@ routes:
   - match: DELETE /api/account
     tier: 2
     verified_separation: true
-    summary: {verb: Delete account permanently, risk: delete}
+    summary: {message: Delete account permanently, risk: delete}
 ```
 
 ## Choosing a tier

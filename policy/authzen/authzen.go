@@ -105,7 +105,7 @@ type resourceProperties struct {
 	Query        string            `json:"query"`
 	ContentType  string            `json:"content_type"`
 	ActionDigest string            `json:"action_digest"`
-	Verb         string            `json:"verb"`
+	Message      string            `json:"message"`
 	Fields       map[string]string `json:"fields"`
 }
 
@@ -139,7 +139,7 @@ func (p *Policy) body(in gate.PolicyInput) (request, error) {
 		Action:  actionEntity{Name: strings.ToLower(a.Method), Properties: actionProperties{Risk: a.Summary.Risk}},
 		Resource: entity{Type: p.resourceType, ID: a.Host + a.Path, Properties: resourceProperties{
 			Host: a.Host, Path: a.Path, Query: a.Query, ContentType: a.ContentType,
-			ActionDigest: base64.RawURLEncoding.EncodeToString(in.ActionDigest), Verb: a.Summary.Verb, Fields: fields,
+			ActionDigest: base64.RawURLEncoding.EncodeToString(in.ActionDigest), Message: a.Summary.Message, Fields: fields,
 		}},
 		Context: requestContext{Wetsign: wetsignRequest{
 			Version: ContextVersion, Phase: pdp.Phase(in), BaselineTier: int(in.Baseline.Tier),

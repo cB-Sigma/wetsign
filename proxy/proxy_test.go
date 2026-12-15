@@ -70,9 +70,9 @@ func setup(t *testing.T) (*Proxy, *upstream, *httptest.Server) {
 	u, _ := url.Parse(srv.URL)
 	p, err := New(Config{Gate: g, Upstream: u, Key: key, Routes: []Route{
 		{Pattern: "POST /api/pay", Require: gate.Requirement{Tier: gate.TierFriction},
-			Summary: summary.Template{Verb: "Pay {{.form.amount}} to {{.form.payee}}", Risk: "payment"}},
+			Summary: summary.Template{Message: "Pay {{.form.amount}} to {{.form.payee}}", Risk: "payment"}},
 		{Pattern: "DELETE /accounts/{id}", Require: gate.Requirement{Tier: gate.TierFriction},
-			Summary: summary.Template{Verb: "Delete account {{.path.id}} permanently", Risk: "delete"}},
+			Summary: summary.Template{Message: "Delete account {{.path.id}} permanently", Risk: "delete"}},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestTheProxyForwardsItsOwnStoredCopySigned(t *testing.T) {
 	}
 	w := gatetest.Do(p, "POST", origin+"/api/pay?ref=7", "alice", form, "amount=5000&payee=Acme")
 	pr := gatetest.Parse(w)
-	if w.Code != 401 || pr.Wetsign.Approval.Summary.Verb != "Pay 5000 to Acme" {
+	if w.Code != 401 || pr.Wetsign.Approval.Summary.Message != "Pay 5000 to Acme" {
 		t.Fatalf("challenge: %d %s", w.Code, w.Body)
 	}
 	if len(up.got) != 1 {
@@ -179,13 +179,13 @@ func TestPathVariantsOfGatedRoutesAreRefused(t *testing.T) {
 		t.Fatalf("GET of a path gated for DELETE: %d", w.Code)
 	}
 	w := gatetest.Do(p, "DELETE", origin+"/accounts/17", "alice", "", "")
-	if pr := gatetest.Parse(w); w.Code != 401 || pr.Wetsign.Approval.Summary.Verb != "Delete account 17 permanently" {
+	if pr := gatetest.Parse(w); w.Code != 401 || pr.Wetsign.Approval.Summary.Message != "Delete account 17 permanently" {
 		t.Fatalf("wildcard route: %d %s", w.Code, w.Body)
 	}
 }
 
 func TestRoutesMustCompile(t *testing.T) {
-	ok := summary.Template{Verb: "Do it"}
+	ok := summary.Template{Message: "Do it"}
 	for _, r := range []Route{
 		{Pattern: "/api/pay", Require: gate.Requirement{Tier: 1}, Summary: ok},
 		{Pattern: "post /api/pay", Require: gate.Requirement{Tier: 1}, Summary: ok},
@@ -254,7 +254,7 @@ func TestMethodSpellingsAndOverridesDoNotPassAGatedRoute(t *testing.T) {
 			t.Errorf("%s: %d", target, w.Code)
 		}
 	}
-	if _, err := NewTable([]Route{{Pattern: "PSOT /api/pay", Require: gate.Requirement{Tier: 1}, Summary: summary.Template{Verb: "x"}}}); err == nil {
+	if _, err := NewTable([]Route{{Pattern: "PSOT /api/pay", Require: gate.Requirement{Tier: 1}, Summary: summary.Template{Message: "x"}}}); err == nil {
 		t.Error("a misspelt method compiled into a route that gates nothing")
 	}
 }
@@ -275,7 +275,7 @@ func TestBoundHeadersArePartOfTheAction(t *testing.T) {
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
 	p, err := New(Config{Gate: g, Upstream: u, Key: key, Routes: []Route{{Pattern: "POST /transfer", Require: gate.Requirement{Tier: 1},
-		Summary: summary.Template{Verb: "Transfer {{.form.amount}}"}, BindHeaders: []string{"X-Account"}}}})
+		Summary: summary.Template{Message: "Transfer {{.form.amount}}"}, BindHeaders: []string{"X-Account"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

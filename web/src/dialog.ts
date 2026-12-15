@@ -35,7 +35,7 @@ function wantsCode(client: unknown): boolean {
 }
 
 /** The visible and accessible name of the button that approves with one approver. */
-export function approveName(a: Pick<ApproverView, 'kind' | 'label'>, verb: string): string {
+export function approveName(a: Pick<ApproverView, 'kind' | 'label'>, message: string): string {
   let prefix: string;
   switch (a.kind) {
     case 'webauthn':
@@ -50,7 +50,7 @@ export function approveName(a: Pick<ApproverView, 'kind' | 'label'>, verb: strin
     default:
       prefix = 'Approve with ' + (a.label || a.kind);
   }
-  return prefix + ': ' + verb;
+  return prefix + ': ' + message;
 }
 
 function notReadyHint(kind: string): string {
@@ -150,7 +150,7 @@ type Final = { message: string; error: WetsignError };
 export class WetsignDialog extends HTMLElement {
   readonly #dialog: HTMLDialogElement;
   readonly #site: HTMLParagraphElement;
-  readonly #verb: HTMLHeadingElement;
+  readonly #message: HTMLHeadingElement;
   readonly #fields: HTMLDListElement;
   readonly #tier: HTMLParagraphElement;
   readonly #screen: HTMLDivElement;
@@ -173,7 +173,7 @@ export class WetsignDialog extends HTMLElement {
     const root = this.attachShadow({ mode: 'open' });
     applyStyles(root, css);
     this.#site = h('p', { class: 'site', id: 'wetsign-site' });
-    this.#verb = h('h2', { id: 'wetsign-verb', tabindex: '-1', autofocus: true });
+    this.#message = h('h2', { id: 'wetsign-message', tabindex: '-1', autofocus: true });
     this.#fields = h('dl', { id: 'wetsign-fields' });
     this.#tier = h('p', { class: 'tier', id: 'wetsign-tier' });
     const advisory = h('p', { class: 'advisory', id: 'wetsign-advisory' }, ADVISORY);
@@ -184,9 +184,9 @@ export class WetsignDialog extends HTMLElement {
     this.#cancel.addEventListener('click', () => void this.#onCancel());
     this.#dialog = h(
       'dialog',
-      { 'aria-labelledby': 'wetsign-verb', 'aria-describedby': 'wetsign-advisory' },
+      { 'aria-labelledby': 'wetsign-message', 'aria-describedby': 'wetsign-advisory' },
       this.#site,
-      this.#verb,
+      this.#message,
       this.#fields,
       this.#tier,
       advisory,
@@ -218,7 +218,7 @@ export class WetsignDialog extends HTMLElement {
     } else {
       this.#dialog.setAttribute('open', '');
     }
-    this.#verb.focus();
+    this.#message.focus();
     this.#tick();
     this.#timer = setInterval(() => this.#tick(), 1000);
     return promise;
@@ -232,7 +232,7 @@ export class WetsignDialog extends HTMLElement {
   #renderSummary(a: ApprovalView): void {
     const s = a.summary;
     this.#site.textContent = s.site || location.host;
-    this.#verb.textContent = s.verb;
+    this.#message.textContent = s.message;
     this.#fields.replaceChildren();
     for (const f of s.fields || []) {
       this.#fields.append(h('dt', {}, String(f.label)), h('dd', {}, String(f.value)));
@@ -325,13 +325,13 @@ export class WetsignDialog extends HTMLElement {
     const usable = a.approvers.filter((x) => x.usable);
     const unusable = a.approvers.filter((x) => !x.usable);
     for (const ap of usable) {
-      const b = h('button', { type: 'button', class: 'primary', 'data-approver': ap.id }, approveName(ap, a.summary.verb));
+      const b = h('button', { type: 'button', class: 'primary', 'data-approver': ap.id }, approveName(ap, a.summary.message));
       b.addEventListener('click', () => void this.#begin(ap));
       list.append(h('li', {}, b));
     }
     for (const ap of unusable) {
       const hintId = 'wetsign-hint-' + ap.id.replace(/[^A-Za-z0-9_-]/g, '_');
-      const b = h('button', { type: 'button', disabled: true, 'aria-describedby': hintId, 'data-approver': ap.id }, approveName(ap, a.summary.verb));
+      const b = h('button', { type: 'button', disabled: true, 'aria-describedby': hintId, 'data-approver': ap.id }, approveName(ap, a.summary.message));
       const hint = h('span', { class: 'hint', id: hintId }, notReadyHint(ap.kind));
       if (this.#enrollUrl) {
         hint.append(' ', h('a', { href: this.#enrollUrl, target: '_blank', rel: 'noopener' }, 'Set up a way to approve'));
@@ -494,7 +494,7 @@ export class WetsignDialog extends HTMLElement {
       'aria-describedby': 'wetsign-code-error',
     });
     const error = h('p', { class: 'code-error error', id: 'wetsign-code-error', role: 'alert' });
-    const submit = h('button', { type: 'submit', class: 'primary' }, 'Confirm with code: ' + a.summary.verb);
+    const submit = h('button', { type: 'submit', class: 'primary' }, 'Confirm with code: ' + a.summary.message);
     const resend = h('button', { type: 'button' }, 'Send a new code');
     const form = h(
       'form',

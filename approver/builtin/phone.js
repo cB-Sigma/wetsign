@@ -48,7 +48,7 @@
     const view = await post('phone/view', { approval, token });
     const s = view.summary;
     $('site').textContent = s.site || location.host;
-    $('verb').textContent = s.verb;
+    $('message').textContent = s.message;
     const dl = $('fields');
     for (const f of s.fields || []) {
       const dt = document.createElement('dt'); dt.textContent = f.label;
@@ -56,7 +56,7 @@
       dl.append(dt, dd);
     }
     // The button says what it does, in the action's own words.
-    $('approve').textContent = 'Approve: ' + s.verb;
+    $('approve').textContent = 'Approve: ' + s.message;
     $('action').hidden = false;
     status('');
     const done = (text) => { $('action').hidden = true; status(text); };

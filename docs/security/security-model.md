@@ -70,7 +70,7 @@ as SHA-256 hashes.
 
 ## What is logged
 
-The audit stream carries one JSON object per event: who, which action (method, host, path, digest, verb), which
+The audit stream carries one JSON object per event: who, which action (method, host, path, digest, message), which
 approver, which tier, why something was refused, and on release the signed receipt. It never carries a retry
 token, a phone token, a secret or a request body.
 

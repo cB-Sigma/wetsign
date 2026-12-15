@@ -280,7 +280,7 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 
 	routes := make([]proxy.Route, 0, len(f.Routes))
 	for _, r := range f.Routes {
-		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Summary, BindHeaders: r.BindHeaders,
+		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Template, BindHeaders: r.BindHeaders,
 			Require: gate.Requirement{Tier: gate.Tier(r.Tier), VerifiedSeparation: r.VerifiedSeparation}})
 	}
 	if len(routes) == 0 {

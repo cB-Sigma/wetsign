@@ -220,7 +220,7 @@ func (a *Approver) Start(ctx context.Context, s *gate.Session) (any, error) {
 	}
 	octx, cancel := context.WithTimeout(ctx, a.cfg.Timeout)
 	defer cancel()
-	created, err := a.cfg.Gateway.CreateOrder(octx, Order{Reference: ref, AmountMinor: minor, Currency: cur, Payee: payee, Note: note(s.Action.Summary.Verb)})
+	created, err := a.cfg.Gateway.CreateOrder(octx, Order{Reference: ref, AmountMinor: minor, Currency: cur, Payee: payee, Note: note(s.Action.Summary.Message)})
 	if err != nil {
 		return nil, errors.New("upi: the gateway did not create the order")
 	}
@@ -247,9 +247,9 @@ func (a *Approver) Start(ctx context.Context, s *gate.Session) (any, error) {
 	return out, nil
 }
 
-// note is what the order says the payment is for: the action's verb, bounded.
-func note(verb string) string {
-	r := []rune(strings.TrimSpace(verb))
+// note is what the order says the payment is for: the action's message, bounded.
+func note(message string) string {
+	r := []rune(strings.TrimSpace(message))
 	if len(r) > 50 {
 		r = r[:50]
 	}

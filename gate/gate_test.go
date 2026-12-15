@@ -107,7 +107,7 @@ func subjectHeader(r *http.Request) (Identity, error) {
 }
 
 func summarize(r *http.Request, body []byte) (Summary, error) {
-	return Summary{Verb: "Pay " + string(body), Risk: "payment", Fields: []Field{{Label: "Path", Value: r.URL.Path}}}, nil
+	return Summary{Message: "Pay " + string(body), Risk: "payment", Fields: []Field{{Label: "Path", Value: r.URL.Path}}}, nil
 }
 
 func newHarness(t *testing.T, mut func(*Config), approvers ...Approver) *harness {
@@ -219,7 +219,7 @@ func (h *harness) approve(id, user, approver string) string {
 func TestApprovedActionRunsOnceFromTheStoredCopy(t *testing.T) {
 	h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
 	a := h.challenge("/pay?x=1", "alice", `{"amount":5000}`)
-	if a.Summary.Verb != `Pay {"amount":5000}` || a.Summary.Site != "Test portal" || len(a.Approvers) != 1 {
+	if a.Summary.Message != `Pay {"amount":5000}` || a.Summary.Site != "Test portal" || len(a.Approvers) != 1 {
 		t.Fatalf("view: %+v", a)
 	}
 	if len(h.ran) != 0 {
@@ -645,7 +645,7 @@ func TestRateLimit(t *testing.T) {
 }
 
 func TestActionDigestSeparatesFields(t *testing.T) {
-	base := Action{Method: "POST", Host: "a", Path: "/b", Query: "c", Subject: "s", BodySHA256: make([]byte, 32), Summary: Summary{Verb: "v", Risk: "other"}}
+	base := Action{Method: "POST", Host: "a", Path: "/b", Query: "c", Subject: "s", BodySHA256: make([]byte, 32), Summary: Summary{Message: "v", Risk: "other"}}
 	seen := map[string]string{string(base.Digest()): "base"}
 	variants := map[string]Action{}
 	v := base

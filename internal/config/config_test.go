@@ -78,8 +78,8 @@ func TestBadConfigurationsAreRefused(t *testing.T) {
 		"no identity":         strings.Replace(base, "identity: {header: {subject: X-User}}\n", "", 1),
 		"two identities":      base[:strings.Index(base, "identity")] + "identity: {header: {subject: X-User}, endpoint: {url: http://x}}\n",
 		"bad mode":            strings.Replace(base, "mode: proxy", "mode: sidecar", 1),
-		"tier 0":              base + "routes: [{match: POST /a, tier: 0, summary: {verb: x}}]\n",
-		"tier 4":              base + "routes: [{match: POST /a, tier: 4, summary: {verb: x}}]\n",
+		"tier 0":              base + "routes: [{match: POST /a, tier: 0, message: x}]\n",
+		"tier 4":              base + "routes: [{match: POST /a, tier: 4, message: x}]\n",
 		"cap out of range":    base + "caps: {passkey: 4}\n",
 		"two policies":        base + "policy: {opa: {url: http://o}, authzen: {url: http://a}}\n",
 		"receipts both":       base + "receipts: {key_file: k, transit: {address: http://v, key: k}}\n",
@@ -93,9 +93,9 @@ func TestBadConfigurationsAreRefused(t *testing.T) {
 	}
 	// Checked at build: a route whose summary does not compile, a cap for an approver that does not exist.
 	for name, extra := range map[string]string{
-		"route without a verb": "routes: [{match: POST /a, tier: 1}]\n",
-		"cap for nobody":       "caps: {nobody: 1}\n",
-		"no audit sink":        "audit: {stdout: false}\n",
+		"route without a message": "routes: [{match: POST /a, tier: 1}]\n",
+		"cap for nobody":          "caps: {nobody: 1}\n",
+		"no audit sink":           "audit: {stdout: false}\n",
 	} {
 		f, err := Parse([]byte(base + extra))
 		if err != nil {

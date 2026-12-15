@@ -16,14 +16,14 @@ func req(method, target, ct, body string) (*http.Request, []byte) {
 }
 
 func TestFormSummary(t *testing.T) {
-	c, err := Compile(Template{Verb: "Pay ₹{{.form.amount}} to {{.form.payee}}", Risk: "payment",
+	c, err := Compile(Template{Message: "Pay ₹{{.form.amount}} to {{.form.payee}}", Risk: "payment",
 		Fields: []Field{{Label: "Payee", Value: "{{.form.payee}}"}, {Label: "Ref", Value: "{{.query.ref}}"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, b := req("POST", "/pay?ref=A1", "application/x-www-form-urlencoded; charset=utf-8", "amount=5000&payee=Acme+Ltd")
 	s, err := c.Summarize(r, b)
-	if err != nil || s.Verb != "Pay ₹5000 to Acme Ltd" || s.Fields[1].Value != "A1" || s.Risk != "payment" {
+	if err != nil || s.Message != "Pay ₹5000 to Acme Ltd" || s.Fields[1].Value != "A1" || s.Risk != "payment" {
 		t.Fatalf("%+v %v", s, err)
 	}
 	bad := map[string][2]string{
@@ -52,7 +52,7 @@ func TestFormSummary(t *testing.T) {
 }
 
 func TestJSONSummaryIsStrict(t *testing.T) {
-	c, err := Compile(Template{Verb: "Submit {{.json.form}} for {{.json.period}}", Risk: "submit",
+	c, err := Compile(Template{Message: "Submit {{.json.form}} for {{.json.period}}", Risk: "submit",
 		Fields: []Field{{Label: "Tax", Value: "{{.json.tax.amount}}"}, {Label: "Filing", Value: "{{.path.id}}"}}}, "id")
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestJSONSummaryIsStrict(t *testing.T) {
 	mux.HandleFunc("POST /filings/{id}/submit", func(_ http.ResponseWriter, r *http.Request) {
 		body := r.Header.Get("X-Body")
 		s, err := c.Summarize(r, []byte(body))
-		got, gotErr = s.Verb+"|"+strings.Join([]string{s.Fields[0].Value, s.Fields[1].Value}, "|"), err
+		got, gotErr = s.Message+"|"+strings.Join([]string{s.Fields[0].Value, s.Fields[1].Value}, "|"), err
 		if err != nil {
 			got = ""
 		}
@@ -101,10 +101,10 @@ func TestJSONSummaryIsStrict(t *testing.T) {
 func TestCompileRejectsBadTemplates(t *testing.T) {
 	for _, tpl := range []Template{
 		{},
-		{Verb: "{{.form.a"},
-		{Verb: "x", Fields: []Field{{Label: "", Value: "y"}}},
-		{Verb: "x", Fields: []Field{{Label: "{{.form.a}}", Value: "y"}}},
-		{Verb: "{{.form.a}} {{.json.b}}"},
+		{Message: "{{.form.a"},
+		{Message: "x", Fields: []Field{{Label: "", Value: "y"}}},
+		{Message: "x", Fields: []Field{{Label: "{{.form.a}}", Value: "y"}}},
+		{Message: "{{.form.a}} {{.json.b}}"},
 	} {
 		if _, err := Compile(tpl); err == nil {
 			t.Errorf("%+v compiled", tpl)
@@ -114,14 +114,14 @@ func TestCompileRejectsBadTemplates(t *testing.T) {
 
 // Requests that two parsers could read differently, or whose values are not one plain value, are refused.
 func TestParserDisagreementsAreRefused(t *testing.T) {
-	js, err := Compile(Template{Verb: "Pay {{.json.amount}} to {{.json.payee}}"})
+	js, err := Compile(Template{Message: "Pay {{.json.amount}} to {{.json.payee}}"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	form, _ := Compile(Template{Verb: "Pay {{.form.amount}} to {{.form.payee}}"})
-	query, _ := Compile(Template{Verb: "Pay {{.query.amount}} to {{.query.payee}}"})
-	fixed, _ := Compile(Template{Verb: "Delete account permanently"})
-	open, _ := Compile(Template{Verb: "Delete account permanently", AllowUnshownBody: true})
+	form, _ := Compile(Template{Message: "Pay {{.form.amount}} to {{.form.payee}}"})
+	query, _ := Compile(Template{Message: "Pay {{.query.amount}} to {{.query.payee}}"})
+	fixed, _ := Compile(Template{Message: "Delete account permanently"})
+	open, _ := Compile(Template{Message: "Delete account permanently", AllowUnshownBody: true})
 	cases := []struct {
 		name       string
 		c          *Compiled
@@ -147,13 +147,13 @@ func TestParserDisagreementsAreRefused(t *testing.T) {
 	for _, c := range cases {
 		r, b := req("POST", c.target, c.ct, c.body)
 		if s, err := c.c.Summarize(r, b); err == nil {
-			t.Errorf("%s: summarised as %q", c.name, s.Verb)
+			t.Errorf("%s: summarised as %q", c.name, s.Message)
 		}
 	}
 	// What must still work.
 	r, b := req("POST", "/pay", "application/json; charset=UTF-8", `{"amount":5000.50,"payee":"Acme","note":["a"],"ok":true}`)
-	if s, err := js.Summarize(r, b); err != nil || s.Verb != "Pay 5000.50 to Acme" {
-		t.Fatalf("%q %v", s.Verb, err)
+	if s, err := js.Summarize(r, b); err != nil || s.Message != "Pay 5000.50 to Acme" {
+		t.Fatalf("%q %v", s.Message, err)
 	}
 	r, b = req("DELETE", "/account", "", "")
 	if _, err := fixed.Summarize(r, b); err != nil {
