@@ -218,7 +218,7 @@ type Policy struct {
 // Load reads and checks a configuration file. Unknown keys are errors: a misspelt setting must not silently
 // leave an integration off.
 func Load(path string) (*File, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the configuration file the operator passes on the command line
 	if err != nil {
 		return nil, err
 	}

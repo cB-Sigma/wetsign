@@ -60,7 +60,7 @@ func TestJSONSummaryIsStrict(t *testing.T) {
 	mux := http.NewServeMux()
 	var got string
 	var gotErr error
-	mux.HandleFunc("POST /filings/{id}/submit", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /filings/{id}/submit", func(_ http.ResponseWriter, r *http.Request) {
 		body := r.Header.Get("X-Body")
 		s, err := c.Summarize(r, []byte(body))
 		got, gotErr = s.Verb+"|"+strings.Join([]string{s.Fields[0].Value, s.Fields[1].Value}, "|"), err

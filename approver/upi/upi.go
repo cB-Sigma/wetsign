@@ -75,7 +75,9 @@ func validReference(r string) bool {
 		return false
 	}
 	for _, c := range r[2:] {
-		if !(c >= 'a' && c <= 'z') && !(c >= '2' && c <= '7') {
+		switch {
+		case c >= 'a' && c <= 'z', c >= '2' && c <= '7':
+		default:
 			return false
 		}
 	}

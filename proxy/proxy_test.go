@@ -260,7 +260,7 @@ func TestBoundHeadersArePartOfTheAction(t *testing.T) {
 	g, _ := gate.New(gate.Config{Site: "Portal", Identity: gatetest.UserHeader, Mode: gate.ModeProxy, HopKey: key, Audit: audit.Discard,
 		Approvers: []gate.Approver{&gatetest.Approver{ID: "pk", Grade: gatetest.Friction}}})
 	var got []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		got = append(got, r.Header.Get("X-Account"))
 		body, _ := io.ReadAll(r.Body)
 		keys, _ := g.Keys(context.Background())

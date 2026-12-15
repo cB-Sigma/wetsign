@@ -237,14 +237,14 @@ func Bool(raw json.RawMessage) (value, ok bool) {
 
 // Text bounds a string from a decision point before it is kept: control characters are dropped and the length is
 // limited.
-func Text(s string, max int) string {
+func Text(s string, limit int) string {
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
 			continue
 		}
-		if n >= max {
+		if n >= limit {
 			break
 		}
 		b.WriteRune(r)

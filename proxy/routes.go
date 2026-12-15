@@ -103,9 +103,9 @@ func (t *Table) Match(r *http.Request) (route gate.Route, gated bool, near bool)
 		return rt, true, false
 	}
 	// The same path under a method that is not gated is an ordinary request.
-	any := r.Clone(r.Context())
-	any.Method = http.MethodGet
-	if _, pp := t.paths.Handler(any); pp != "" {
+	anyMethod := r.Clone(r.Context())
+	anyMethod.Method = http.MethodGet
+	if _, pp := t.paths.Handler(anyMethod); pp != "" {
 		return gate.Route{}, false, false
 	}
 	lr := r.Clone(r.Context())

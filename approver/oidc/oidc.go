@@ -123,7 +123,8 @@ func checkURL(raw string, originOnly bool) (*url.URL, error) {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("%q is not a usable URL", raw)
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && localHost(u.Hostname())) {
+	loopbackHTTP := u.Scheme == "http" && localHost(u.Hostname())
+	if u.Scheme != "https" && !loopbackHTTP {
 		return nil, fmt.Errorf("%q must use https", raw)
 	}
 	if originOnly && u.Path != "" && u.Path != "/" {

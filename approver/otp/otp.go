@@ -326,7 +326,7 @@ func (a *Approver) Complete(_ context.Context, s *gate.Session, response json.Ra
 		if st.TriesLeft <= 0 {
 			return gate.Outcome{Status: gate.StatusDenied, Reason: "too many wrong codes"}, nil
 		}
-		raw, err := json.Marshal(st)
+		raw, err := json.Marshal(st) //nolint:gosec // G117: approver state is kept server-side in the gate's store and never included in a client response
 		if err != nil {
 			return gate.Outcome{}, err
 		}

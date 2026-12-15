@@ -158,7 +158,7 @@ func TestEveryFailureIsAnError(t *testing.T) {
 
 func TestATimeoutIsAnError(t *testing.T) {
 	block := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		select {
 		case <-block:
 		case <-time.After(2 * time.Second):

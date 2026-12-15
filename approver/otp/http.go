@@ -41,7 +41,8 @@ func (h *HTTPSender) check() error {
 	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" {
 		return errors.New("wetsign otp: HTTP sender URL is not usable")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname())) {
+	loopbackHTTP := u.Scheme == "http" && loopback(u.Hostname())
+	if u.Scheme != "https" && !loopbackHTTP {
 		return errors.New("wetsign otp: HTTP sender URL must be https (or http on a loopback address)")
 	}
 	return nil

@@ -50,7 +50,7 @@ func (s *Server) Close() {
 }
 
 func secret(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is an operator-configured secret file (*_file setting), not request input
 	if err != nil {
 		return "", err
 	}

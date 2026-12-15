@@ -398,7 +398,7 @@ func TestAnonymousAndOversizedRequestsAreRefused(t *testing.T) {
 }
 
 func TestAnApproverMustEchoTheStoredChallenge(t *testing.T) {
-	ap := &fakeApprover{id: "pk", max: friction, echo: func(s *Session) []byte { return bytes.Repeat([]byte{7}, 32) }}
+	ap := &fakeApprover{id: "pk", max: friction, echo: func(_ *Session) []byte { return bytes.Repeat([]byte{7}, 32) }}
 	h := newHarness(t, nil, ap)
 	a := h.challenge("/pay", "alice", `1`)
 	h.do("POST", "/.wetsign/approvals/"+a.ID+"/start", "alice", `{"approver":"pk"}`)
@@ -673,7 +673,7 @@ func TestActionDigestSeparatesFields(t *testing.T) {
 		}
 		seen[d] = name
 	}
-	if got := cleanText("Pay‮ 000,5​  to\n\tBob", 100); got != "Pay 000,5 to Bob" {
+	if got := cleanText("Pay\u202e 000,5\u200b  to\n\tBob", 100); got != "Pay 000,5 to Bob" {
 		t.Errorf("cleanText: %q", got)
 	}
 }

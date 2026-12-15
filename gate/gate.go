@@ -344,7 +344,9 @@ func validHeaderName(n string) bool {
 		return false
 	}
 	for _, c := range n {
-		if !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '-' {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-':
+		default:
 			return false
 		}
 	}
@@ -818,8 +820,8 @@ type limiter struct {
 	counts map[string]int
 }
 
-func newLimiter(max int, now func() time.Time) *limiter {
-	return &limiter{max: max, now: now, counts: map[string]int{}}
+func newLimiter(limit int, now func() time.Time) *limiter {
+	return &limiter{max: limit, now: now, counts: map[string]int{}}
 }
 
 func (l *limiter) allow(subject string) bool {

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,10 +77,10 @@ func newWorld(t *testing.T, mut func(*Config)) *world {
 	w.g = g
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
-	sum := func(r *http.Request, body []byte) (gate.Summary, error) {
+	sum := func(_ *http.Request, body []byte) (gate.Summary, error) {
 		return gate.Summary{Verb: "Submit filing " + string(body), Risk: "submit"}, nil
 	}
-	h := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		w.mu.Lock()
 		w.ran++
 		w.mu.Unlock()
@@ -225,7 +224,11 @@ func reverify(t *testing.T, ev Evidence, challenge string) {
 	if err := webauthncbor.Unmarshal(pk, &cose); err != nil {
 		t.Fatal(err)
 	}
-	pub := ecdsa.PublicKey{Curve: softauthn.NewKey().Curve, X: new(big.Int).SetBytes(cose[-2].([]byte)), Y: new(big.Int).SetBytes(cose[-3].([]byte))}
+	point := append(append([]byte{4}, cose[-2].([]byte)...), cose[-3].([]byte)...)
+	pub, err := ecdsa.ParseUncompressedPublicKey(softauthn.NewKey().Curve, point)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cdj, _ := b64.DecodeString(ev.ClientDataJSON)
 	var cd struct{ Challenge, Type, Origin string }
 	_ = json.Unmarshal(cdj, &cd)
@@ -236,7 +239,7 @@ func reverify(t *testing.T, ev Evidence, challenge string) {
 	sig, _ := b64.DecodeString(ev.Signature)
 	cdh := sha256.Sum256(cdj)
 	h := sha256.Sum256(append(ad, cdh[:]...))
-	if !ecdsa.VerifyASN1(&pub, h[:], sig) {
+	if !ecdsa.VerifyASN1(pub, h[:], sig) {
 		t.Fatal("the evidence in the receipt does not verify")
 	}
 }
@@ -328,7 +331,7 @@ func TestForgedAssertionsAreRejected(t *testing.T) {
 
 	other := w.challenge("/t1", "alice", `{"other":true}`)
 	forgeries := map[string]func(c challenge) func([]byte) []byte{
-		"signature over another approval's challenge": func(c challenge) func([]byte) []byte {
+		"signature over another approval's challenge": func(_ challenge) func([]byte) []byte {
 			return func([]byte) []byte { return dev.Assert(id, nil, "portal.test", other.value) }
 		},
 		"wrong origin": func(c challenge) func([]byte) []byte {
@@ -361,7 +364,7 @@ func TestForgedAssertionsAreRejected(t *testing.T) {
 		"another subject's credential": func(c challenge) func([]byte) []byte {
 			return func([]byte) []byte { return bobDev.Assert(bobDev.CredentialIDs()[0], nil, "portal.test", c.value) }
 		},
-		"garbage": func(c challenge) func([]byte) []byte { return func([]byte) []byte { return []byte(`{"id":"x"}`) } },
+		"garbage": func(_ challenge) func([]byte) []byte { return func([]byte) []byte { return []byte(`{"id":"x"}`) } },
 	}
 	for name, forge := range forgeries {
 		c := w.challenge("/t1", "alice", `{"n":1}`)

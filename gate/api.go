@@ -120,13 +120,13 @@ func (g *Gate) view(ctx context.Context, a *approval) approvalView {
 		v.State = "expired"
 	}
 	for _, id := range g.order {
-		max := g.max(id)
-		if !max.Satisfies(a.Required) {
+		limit := g.max(id)
+		if !limit.Satisfies(a.Required) {
 			continue // never offered: it cannot reach the tier
 		}
 		info := g.approvers[id].Info()
 		usable, err := g.approvers[id].Usable(ctx, a.Action.Subject)
-		v.Approvers = append(v.Approvers, approverView{ID: id, Kind: info.Kind, Label: info.Label, Tier: max.Tier, Usable: usable && err == nil})
+		v.Approvers = append(v.Approvers, approverView{ID: id, Kind: info.Kind, Label: info.Label, Tier: limit.Tier, Usable: usable && err == nil})
 	}
 	return v
 }

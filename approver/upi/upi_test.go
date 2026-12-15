@@ -68,7 +68,7 @@ func newHarness(t *testing.T) *harness {
 		return gate.Summary{Verb: "Pay ₹5,000 to Acme Ltd", Risk: "payment", Fields: h.fields}, nil
 	}
 	mux.Handle("POST /pay", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay}, Summarize: sum})(
-		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ran++; w.WriteHeader(200) })))
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { h.ran++; w.WriteHeader(200) })))
 	h.srv = mux
 	return h
 }
@@ -376,7 +376,9 @@ func TestReference(t *testing.T) {
 		t.Fatalf("reference %q, want %q", a, want)
 	}
 	for _, c := range a {
-		if !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') {
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		default:
 			t.Fatalf("character %q", c)
 		}
 	}

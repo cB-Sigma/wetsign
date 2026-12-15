@@ -64,7 +64,7 @@ func NewMemoryCredentials() *MemoryCredentials { return &MemoryCredentials{} }
 // OpenFileCredentials loads (or starts) a table mirrored to path. The file is written with owner-only access.
 func OpenFileCredentials(path string) (*MemoryCredentials, error) {
 	m := &MemoryCredentials{path: path}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator-configured credentials file (credentials_file), not request input
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
 	}
@@ -101,7 +101,7 @@ func (m *MemoryCredentials) save() error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), m.path)
+	return os.Rename(tmp.Name(), m.path) //nolint:gosec // G703: m.path is the operator-configured credentials file (credentials_file), not request input
 }
 
 func (m *MemoryCredentials) List(_ context.Context, subject string) ([]Credential, error) {

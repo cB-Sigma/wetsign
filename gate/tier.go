@@ -108,15 +108,15 @@ func (g Grade) Satisfies(r Requirement) bool {
 	return true
 }
 
-// capTo lowers g so that it claims no more than max. It never raises anything.
-func (g Grade) capTo(max Grade) Grade {
+// capTo lowers g so that it claims no more than limit. It never raises anything.
+func (g Grade) capTo(limit Grade) Grade {
 	out := g
-	if out.Tier > max.Tier {
-		out.Tier = max.Tier
+	if out.Tier > limit.Tier {
+		out.Tier = limit.Tier
 	}
-	out.Binding = minAssurance(g.Binding, max.Binding)
-	out.Separation = minAssurance(g.Separation, max.Separation)
-	out.Display = minAssurance(g.Display, max.Display)
+	out.Binding = minAssurance(g.Binding, limit.Binding)
+	out.Separation = minAssurance(g.Separation, limit.Separation)
+	out.Display = minAssurance(g.Display, limit.Display)
 	// A tier is only as good as the properties under it.
 	if out.Tier >= TierPresence && out.Separation.rank() == 0 {
 		out.Tier = TierFriction

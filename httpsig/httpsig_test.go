@@ -94,37 +94,37 @@ func TestVerifyAcceptsOnlyWhatWasSigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]func(r *http.Request, body *[]byte, o *VerifyOptions){
-		"changed body": func(r *http.Request, b *[]byte, o *VerifyOptions) { *b = []byte(`{"amount":9000}`) },
-		"changed body and digest": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"changed body": func(_ *http.Request, b *[]byte, _ *VerifyOptions) { *b = []byte(`{"amount":9000}`) },
+		"changed body and digest": func(r *http.Request, b *[]byte, _ *VerifyOptions) {
 			*b = []byte(`{"amount":9000}`)
 			r.Header.Set("Content-Digest", ContentDigest(*b))
 		},
-		"changed method":    func(r *http.Request, b *[]byte, o *VerifyOptions) { r.Method = "DELETE" },
-		"changed path":      func(r *http.Request, b *[]byte, o *VerifyOptions) { r.URL.Path = "/other" },
-		"changed query":     func(r *http.Request, b *[]byte, o *VerifyOptions) { r.URL.RawQuery = "x=2" },
-		"changed authority": func(r *http.Request, b *[]byte, o *VerifyOptions) { r.Host = "evil.internal" },
-		"unknown key": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"changed method":    func(r *http.Request, _ *[]byte, _ *VerifyOptions) { r.Method = "DELETE" },
+		"changed path":      func(r *http.Request, _ *[]byte, _ *VerifyOptions) { r.URL.Path = "/other" },
+		"changed query":     func(r *http.Request, _ *[]byte, _ *VerifyOptions) { r.URL.RawQuery = "x=2" },
+		"changed authority": func(r *http.Request, _ *[]byte, _ *VerifyOptions) { r.Host = "evil.internal" },
+		"unknown key": func(_ *http.Request, _ *[]byte, o *VerifyOptions) {
 			o.Key = func(string) ed25519.PublicKey { return nil }
 		},
-		"other purpose": func(r *http.Request, b *[]byte, o *VerifyOptions) { o.Tag = "wetsign-audit" },
-		"too old": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"other purpose": func(_ *http.Request, _ *[]byte, o *VerifyOptions) { o.Tag = "wetsign-audit" },
+		"too old": func(_ *http.Request, _ *[]byte, o *VerifyOptions) {
 			o.Now = func() time.Time { return time.Unix(1_800_000_000, 0).Add(2 * time.Minute) }
 		},
-		"from the future": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"from the future": func(_ *http.Request, _ *[]byte, o *VerifyOptions) {
 			o.Now = func() time.Time { return time.Unix(1_800_000_000, 0).Add(-5 * time.Minute) }
 		},
-		"requires more than was covered": func(r *http.Request, b *[]byte, o *VerifyOptions) { o.Required = append(o.Required, "wetsign-receipt") },
-		"no signature":                   func(r *http.Request, b *[]byte, o *VerifyOptions) { r.Header.Del("Signature") },
-		"two signatures with the label": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"requires more than was covered": func(_ *http.Request, _ *[]byte, o *VerifyOptions) { o.Required = append(o.Required, "wetsign-receipt") },
+		"no signature":                   func(r *http.Request, _ *[]byte, _ *VerifyOptions) { r.Header.Del("Signature") },
+		"two signatures with the label": func(r *http.Request, _ *[]byte, _ *VerifyOptions) {
 			r.Header.Add("Signature-Input", r.Header.Get("Signature-Input"))
 		},
-		"another algorithm": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"another algorithm": func(r *http.Request, _ *[]byte, _ *VerifyOptions) {
 			r.Header.Set("Signature-Input", r.Header.Get("Signature-Input")+`;alg="hmac-sha256"`)
 		},
-		"component parameter": func(r *http.Request, b *[]byte, o *VerifyOptions) {
+		"component parameter": func(r *http.Request, _ *[]byte, _ *VerifyOptions) {
 			r.Header.Set("Signature-Input", strings.Replace(r.Header.Get("Signature-Input"), `"content-type"`, `"content-type";sf`, 1))
 		},
-		"second digest header": func(r *http.Request, b *[]byte, o *VerifyOptions) { r.Header.Add("Content-Digest", "sha-256=:AAAA:") },
+		"second digest header": func(r *http.Request, _ *[]byte, _ *VerifyOptions) { r.Header.Add("Content-Digest", "sha-256=:AAAA:") },
 	}
 	for name, mut := range cases {
 		r, body, o := signed(t, nil)

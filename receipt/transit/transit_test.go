@@ -442,7 +442,7 @@ func TestTokenFileReread(t *testing.T) {
 func TestRedirectNotFollowed(t *testing.T) {
 	var leaked bool
 	var mu sync.Mutex
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		leaked = leaked || r.Header.Get("X-Vault-Token") != ""
 		mu.Unlock()

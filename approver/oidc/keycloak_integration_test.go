@@ -206,7 +206,7 @@ func TestIntegrationKeycloak(t *testing.T) {
 	cfg := Config{ID: "kc", Issuer: issuer, ClientID: clientID, ClientSecret: secret, RedirectOrigin: origin, SubjectClaim: "preferred_username"}
 
 	t.Run("step-up with PAR, then a fresh login on the same browser session", func(t *testing.T) {
-		w := newWorld(t, &fakeIdP{}, cfg)
+		w := newWorld(t, &fakeIDP{}, cfg)
 		br := newBrowser(t)
 
 		c1 := w.challenge("/t1", "alice")
@@ -244,7 +244,7 @@ func TestIntegrationKeycloak(t *testing.T) {
 	})
 
 	t.Run("callback of one approval cannot complete another", func(t *testing.T) {
-		w := newWorld(t, &fakeIdP{}, cfg)
+		w := newWorld(t, &fakeIDP{}, cfg)
 		br := newBrowser(t)
 		a := w.challenge("/t1", "alice")
 		b := w.challenge("/t1", "alice")
@@ -266,7 +266,7 @@ func TestIntegrationKeycloak(t *testing.T) {
 	t.Run("acr: a value the flow reaches is accepted, a higher essential one is refused", func(t *testing.T) {
 		silver := cfg
 		silver.ID, silver.ACRValues = "kc", []string{"silver"}
-		w := newWorld(t, &fakeIdP{}, silver)
+		w := newWorld(t, &fakeIDP{}, silver)
 		br := newBrowser(t)
 		c := w.challenge("/t1", "alice")
 		cb := w.callback(br.signIn(w.start(c, "alice", "kc"), "alice", "correct horse"))
@@ -277,7 +277,7 @@ func TestIntegrationKeycloak(t *testing.T) {
 
 		gold := cfg
 		gold.ID, gold.ACRValues = "kc", []string{"gold"}
-		w2 := newWorld(t, &fakeIdP{}, gold)
+		w2 := newWorld(t, &fakeIDP{}, gold)
 		br2 := newBrowser(t)
 		c2 := w2.challenge("/t1", "alice")
 		u := w2.start(c2, "alice", "kc")

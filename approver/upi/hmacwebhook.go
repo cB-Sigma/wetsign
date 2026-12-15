@@ -107,7 +107,11 @@ func (g *HMACWebhook) CreateOrder(ctx context.Context, o Order) (Created, error)
 		return Created{}, errors.New("upi webhook: secret too short")
 	}
 	u, err := url.Parse(g.CreateURL)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
+	if err != nil || u.Host == "" {
+		return Created{}, errors.New("upi webhook: CreateURL must be https (or http on a loopback address)")
+	}
+	loopbackHTTP := u.Scheme == "http" && loopback(u.Hostname())
+	if u.Scheme != "https" && !loopbackHTTP {
 		return Created{}, errors.New("upi webhook: CreateURL must be https (or http on a loopback address)")
 	}
 	now := time.Now

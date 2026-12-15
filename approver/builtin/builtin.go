@@ -465,7 +465,8 @@ func (m *mode) verify(ctx context.Context, s *gate.Session, credential json.RawM
 	}
 	grade := m.max
 	// Separation is verified only for an attested hardware key used in the security-key mode.
-	if m.id == IDSecurityKey && !(cred.Mode == ModeKey && cred.Attested) {
+	attestedKey := cred.Mode == ModeKey && cred.Attested
+	if m.id == IDSecurityKey && !attestedKey {
 		return gate.Outcome{}, errors.New("not an attested hardware key")
 	}
 	if pr != nil {

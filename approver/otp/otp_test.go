@@ -111,10 +111,10 @@ func newHarness(t *testing.T, extra ...gate.Approver) *harness {
 	}
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
-	sum := func(r *http.Request, body []byte) (gate.Summary, error) {
+	sum := func(_ *http.Request, _ []byte) (gate.Summary, error) {
 		return gate.Summary{Verb: h.verb, Risk: "payment"}, nil
 	}
-	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ran++; w.WriteHeader(200) })
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { h.ran++; w.WriteHeader(200) })
 	mux.Handle("POST /pay", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierFriction}, Summarize: sum})(ok))
 	mux.Handle("POST /sign", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresence}, Summarize: sum})(ok))
 	mux.Handle("POST /file", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay}, Summarize: sum})(ok))
@@ -363,7 +363,7 @@ func TestMessageFitsWithLongVerb(t *testing.T) {
 
 func TestRender(t *testing.T) {
 	long := strings.Repeat("x", 300)
-	for _, tc := range []struct{ site, verb string }{{"", "Pay"}, {long, long}, {"स्थल", "भुगतान ₹5"}, {"A\x00B", "Del‮ete"}} {
+	for _, tc := range []struct{ site, verb string }{{"", "Pay"}, {long, long}, {"स्थल", "भुगतान ₹5"}, {"A\x00B", "Del\u202eete"}} {
 		out, err := render(DefaultTemplate, tc.site, tc.verb, "01234567", "abcdef")
 		if err != nil || len(out) > 160 || !strings.Contains(out, "code 01234567 to ") || !strings.HasSuffix(out, "Ref abcdef") {
 			t.Fatalf("%q: %q %v", tc.verb, out, err)

@@ -181,10 +181,10 @@ redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
 return 2
 `)
 
-func (s *Store) Swap(ctx context.Context, key string, old, new []byte) error {
+func (s *Store) Swap(ctx context.Context, key string, expected, replacement []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	n, err := swapScript.Run(ctx, s.client, []string{s.key(key)}, old, new).Int64()
+	n, err := swapScript.Run(ctx, s.client, []string{s.key(key)}, expected, replacement).Int64()
 	if err != nil {
 		return outage("swap", err)
 	}
