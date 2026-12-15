@@ -35,8 +35,6 @@ type Config struct {
 	SiteKey string
 	// Hostnames are the sites the token may come from. Required.
 	Hostnames []string
-	// Action, when set, must equal the action hCaptcha reports.
-	Action string
 	// MaxAge is how long ago the challenge may have been solved. Default 2 minutes.
 	MaxAge time.Duration
 	// Timeout bounds each call to hCaptcha. Default 5 seconds.
@@ -63,7 +61,7 @@ func New(cfg Config) (*Source, error) {
 		extra = url.Values{"sitekey": {cfg.SiteKey}}
 	}
 	v, err := siteverify.New(siteverify.Config{Endpoint: cfg.Endpoint, Secret: cfg.Secret, Extra: extra, Hostnames: cfg.Hostnames,
-		Action: cfg.Action, MaxAge: cfg.MaxAge, Timeout: cfg.Timeout, HTTPClient: cfg.HTTPClient, Now: cfg.Now})
+		MaxAge: cfg.MaxAge, Timeout: cfg.Timeout, HTTPClient: cfg.HTTPClient, Now: cfg.Now})
 	if err != nil {
 		return nil, errors.New("wetsign hcaptcha: " + err.Error())
 	}

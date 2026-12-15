@@ -41,7 +41,7 @@ routes:
 | `type` | `recaptcha`, `turnstile` or `hcaptcha`. Required. |
 | `secret_env` or `secret_file` | Where the service's secret key is: an environment variable's name, or a file. Exactly one. The secret is sent to the service only and never logged. |
 | `hostnames` | The sites the token may have been solved on. Required. |
-| `action` | When set, the action the service reports must be this one. Recommended for reCAPTCHA. |
+| `action` | When set, the action the service reports must be this one. Recommended for reCAPTCHA. Not for hCaptcha, which reports none. |
 | `site_key` | hCaptcha only: sent to hCaptcha, which then refuses a token made for another site key. |
 | `max_age` | How long ago the challenge may have been solved. Default `2m`. |
 | `timeout` | How long to wait for the service. Default `5s`. |

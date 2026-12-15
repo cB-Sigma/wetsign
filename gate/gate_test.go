@@ -968,3 +968,20 @@ func TestAnOutsideScoreSourceCanOnlyMakeTheGateAskMore(t *testing.T) {
 		t.Fatalf("no score source at all: %d", w.Code)
 	}
 }
+
+func TestARequestThatNamesItselfAnAgentIsAsked(t *testing.T) {
+	for name, hdr := range map[string][2]string{
+		"user agent":      {"User-Agent", "Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)"},
+		"signature agent": {"Signature-Agent", `"https://chatgpt.com"`},
+	} {
+		h := newHarness(t, nil, &fakeApprover{id: "pk", max: friction})
+		ran := 0
+		h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
+			http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
+		ev := h.evidence("alice", nil, human)
+		h.clk.add(5 * time.Second)
+		if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev, hdr[0], hdr[1]); w.Code != http.StatusUnauthorized || ran != 0 {
+			t.Fatalf("%s: clean evidence but a self-declared agent ran: %d", name, w.Code)
+		}
+	}
+}

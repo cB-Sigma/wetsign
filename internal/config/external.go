@@ -111,7 +111,7 @@ func scoreSources(f *File) ([]gate.RiskSource, error) {
 		case "turnstile":
 			src, err = turnstile.New(turnstile.Config{HTTPClient: scoreHTTPClient, Endpoint: s.Endpoint, Secret: key, Hostnames: s.Hostnames, Action: s.Action, MaxAge: dur(s.MaxAge), Timeout: dur(s.Timeout)})
 		case "hcaptcha":
-			src, err = hcaptcha.New(hcaptcha.Config{HTTPClient: scoreHTTPClient, Endpoint: s.Endpoint, Secret: key, SiteKey: s.SiteKey, Hostnames: s.Hostnames, Action: s.Action, MaxAge: dur(s.MaxAge), Timeout: dur(s.Timeout)})
+			src, err = hcaptcha.New(hcaptcha.Config{HTTPClient: scoreHTTPClient, Endpoint: s.Endpoint, Secret: key, SiteKey: s.SiteKey, Hostnames: s.Hostnames, MaxAge: dur(s.MaxAge), Timeout: dur(s.Timeout)})
 		default:
 			err = errors.New("unknown type")
 		}

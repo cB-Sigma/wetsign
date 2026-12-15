@@ -337,6 +337,7 @@ func Parse(raw []byte) (*File, error) {
 				need(h != "" && !strings.ContainsAny(h, "/:@ "), at+": hostnames must be plain host names, such as portal.example")
 			}
 			need(src.SiteKey == "" || src.Type == "hcaptcha", at+": site_key applies to hcaptcha only")
+			need(src.Action == "" || src.Type != "hcaptcha", at+": action does not apply to hcaptcha, which reports none")
 			need(src.MaxAge >= 0 && src.Timeout >= 0, at+": max_age and timeout cannot be negative")
 		}
 	}

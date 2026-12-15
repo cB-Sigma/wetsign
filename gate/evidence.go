@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/cB-Sigma/wetsign/audit"
@@ -209,6 +210,10 @@ func (g *Gate) passes(ctx context.Context, r *http.Request, route Route, id Iden
 	} else if len(g.cfg.RiskSources) == 0 {
 		v = Verdict{Score: 100, Reasons: []string{"no_score_source"}}
 	}
+	if declaredAgent(r) {
+		v.Score = 100
+		v.Reasons = append(v.Reasons, "declared_agent")
+	}
 	for _, src := range g.cfg.RiskSources {
 		score, reasons, err := src.Score(ctx, r, id.Subject)
 		if err != nil || score > 100 {
@@ -270,4 +275,24 @@ func (g *Gate) apiEvidenceToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"token": tok})
+}
+
+// agentNames are user-agent tokens that AI services publish for their own fetchers.
+var agentNames = []string{"claudebot", "claude-user", "claude-searchbot", "gptbot", "chatgpt-user", "oai-searchbot",
+	"perplexitybot", "perplexity-user"}
+
+// declaredAgent reports a request that says of itself that an AI agent sent it: a published agent name in the
+// user-agent, or a Signature-Agent header (Web Bot Auth). Neither is checked, because believing them can only
+// make the gate ask. Their absence says nothing: both are trivially left out.
+func declaredAgent(r *http.Request) bool {
+	if len(r.Header.Values("Signature-Agent")) > 0 {
+		return true
+	}
+	ua := strings.ToLower(r.UserAgent())
+	for _, name := range agentNames {
+		if strings.Contains(ua, name) {
+			return true
+		}
+	}
+	return false
 }
