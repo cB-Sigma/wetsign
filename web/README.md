@@ -1,4 +1,4 @@
-# @cb-sigma/wetsign
+# wetsign
 
 The browser side of [wetsign](https://github.com/cB-Sigma/wetsign): a human signature on every high-risk action. When
 a gated endpoint answers with an approval challenge, this package shows the person what they are approving (the
@@ -9,13 +9,13 @@ No runtime dependencies, no framework. The same code is embedded in the Go gate 
 so a plain `<script src="/.wetsign/wetsign.js"></script>` also works.
 
 ```sh
-npm install @cb-sigma/wetsign
+npm install wetsign
 ```
 
 ## `wetsignFetch(input, init?, options?)`
 
 ```js
-import { wetsignFetch, WetsignError } from '@cb-sigma/wetsign';
+import { wetsignFetch, WetsignError } from 'wetsign';
 
 try {
     const res = await wetsignFetch('/api/projects/delete', {

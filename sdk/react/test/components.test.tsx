@@ -6,7 +6,7 @@ import { ForeignError, deferred, json, type FetchArgs } from './helpers.js';
 
 const wetsignFetch = vi.hoisted(() => vi.fn<(...a: FetchArgs) => Promise<Response>>());
 // The mocked browser package registers a stand-in <wetsign-enroll> as it loads, as the real one does.
-vi.mock('@cb-sigma/wetsign', () => {
+vi.mock('wetsign', () => {
   if (!customElements.get('wetsign-enroll')) customElements.define('wetsign-enroll', class extends HTMLElement {});
   return { wetsignFetch, prepareEvidence: async () => true };
 });

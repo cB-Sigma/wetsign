@@ -5,7 +5,7 @@ import type { BrowserModule } from './types.js';
 let loading: Promise<BrowserModule> | undefined;
 
 /**
- * Loads @cb-sigma/wetsign, which registers its custom elements as it loads. It is loaded on first use, in the
+ * Loads wetsign, which registers its custom elements as it loads. It is loaded on first use, in the
  * browser only: the package defines classes that extend HTMLElement, which does not exist during server rendering.
  */
 export function loadWetsign(): Promise<BrowserModule> {
@@ -13,7 +13,7 @@ export function loadWetsign(): Promise<BrowserModule> {
     return Promise.reject(new WetsignError('unavailable', 'wetsign needs a browser: it cannot run during server rendering.'));
   }
   if (!loading) {
-    loading = import('@cb-sigma/wetsign').catch((e: unknown) => {
+    loading = import('wetsign').catch((e: unknown) => {
       loading = undefined;
       throw e;
     });

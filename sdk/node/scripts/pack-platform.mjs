@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Assembles the six platform packages (@cb-sigma/wetsign-<platform>-<arch>) from GoReleaser's output, ready for
+// Assembles the six platform packages (wetsign-<platform>-<arch>) from GoReleaser's output, ready for
 // `npm publish`, and sets the main package's version and adds them to its optionalDependencies at the same version.
 //
 //   node sdk/node/scripts/pack-platform.mjs <goreleaser-dist-dir> <version> [out-dir]
@@ -114,7 +114,7 @@ const main = JSON.parse(readFileSync(mainFile, 'utf8'));
 main.version = version;
 // Added here, at release, and not kept in the repository: until they are published `npm ci` could not resolve them.
 main.optionalDependencies ??= {};
-for (const plat of PLATFORMS) main.optionalDependencies[`@cb-sigma/wetsign-${plat.key}`] = version;
+for (const plat of PLATFORMS) main.optionalDependencies[`wetsign-${plat.key}`] = version;
 writeFileSync(mainFile, JSON.stringify(main, null, 2) + '\n');
 
 console.log(`pack-platform: ${made.length} packages for ${version}:`);

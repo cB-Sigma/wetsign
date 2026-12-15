@@ -25,7 +25,7 @@ export const RAW_BODY_HELP =
   'wetsign needs the exact bytes of a protected request, but a body parser read them first and did not keep them. ' +
   'Fix it in one of these ways: use app.use(wetsign.json()) and app.use(wetsign.urlencoded()) in place of express.json() ' +
   'and express.urlencoded(); or keep the bytes with express.json({ verify: keepRawBody }) (import keepRawBody from ' +
-  '@cb-sigma/wetsign-node); or mount the body parser after wetsign.guard() for this route.';
+  'wetsign-node); or mount the body parser after wetsign.guard() for this route.';
 
 /** Whether the request declares a body. */
 export function hasBody(req: IncomingMessage): boolean {

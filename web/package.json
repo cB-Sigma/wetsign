@@ -1,5 +1,5 @@
 {
-  "name": "@cb-sigma/wetsign",
+  "name": "wetsign",
   "version": "0.1.0",
   "description": "A human approval bound to the exact action: the browser side of wetsign (fetch wrapper and web components).",
   "license": "Apache-2.0",

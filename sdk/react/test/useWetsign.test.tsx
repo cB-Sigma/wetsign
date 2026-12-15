@@ -6,7 +6,7 @@ import { ForeignError, challenge, deferred, json, refused, type FetchArgs } from
 
 const wetsignFetch = vi.hoisted(() => vi.fn<(...a: FetchArgs) => Promise<Response>>());
 const prepareEvidence = vi.hoisted(() => vi.fn(async () => true));
-vi.mock('@cb-sigma/wetsign', () => ({ wetsignFetch, prepareEvidence }));
+vi.mock('wetsign', () => ({ wetsignFetch, prepareEvidence }));
 
 afterEach(() => {
   wetsignFetch.mockReset();

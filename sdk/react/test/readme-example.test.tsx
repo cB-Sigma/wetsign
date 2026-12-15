@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ForeignError, deferred, json, type FetchArgs } from './helpers.js';
 
 const wetsignFetch = vi.hoisted(() => vi.fn<(...a: FetchArgs) => Promise<Response>>());
-vi.mock('@cb-sigma/wetsign', () => ({ wetsignFetch, prepareEvidence: async () => true }));
+vi.mock('wetsign', () => ({ wetsignFetch, prepareEvidence: async () => true }));
 
 // ---- README example starts ----
 import { useState } from 'react';

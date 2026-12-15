@@ -29,7 +29,7 @@ There is no path-spelling gap in this mode: the application's own router decided
 
 ## The Node module (engine)
 
-The Node module, `@cb-sigma/wetsign-node`, is middleware in your Express app, like the Go middleware. The checking
+The Node module, `wetsign-node`, is middleware in your Express app, like the Go middleware. The checking
 itself is done by the `wetsign` program, which the module starts for you as a helper process. That helper is
 `wetsign engine`.
 

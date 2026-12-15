@@ -43,7 +43,7 @@ function isExecutable(p: string): boolean {
 
 /** The name of the optional package that carries the binary for this computer. */
 export function platformPackage(platform: string = process.platform, arch: string = process.arch): string {
-  return `@cb-sigma/wetsign-${platform}-${arch}`;
+  return `wetsign-${platform}-${arch}`;
 }
 
 function fromPlatformPackage(): string | undefined {

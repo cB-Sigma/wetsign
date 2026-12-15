@@ -1,4 +1,4 @@
-// @cb-sigma/wetsign-react: React hooks and components for wetsign. Nothing here touches the browser when it is
+// wetsign-react: React hooks and components for wetsign. Nothing here touches the browser when it is
 // imported: the browser package (and its custom elements) is loaded on first use, in the browser only.
 
 export {

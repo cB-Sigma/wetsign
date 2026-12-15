@@ -104,7 +104,7 @@ describe('finding the program', () => {
     }
     expect(err).toBeInstanceOf(WetsignBinaryError);
     const msg = (err as Error).message;
-    expect(msg).toContain('npm install @cb-sigma/wetsign-');
+    expect(msg).toContain('npm install wetsign-');
     expect(msg).toContain('WETSIGN_BIN');
     expect(msg).toContain("binary: '/path/to/wetsign'");
   });

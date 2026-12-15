@@ -1,4 +1,4 @@
-# @cb-sigma/wetsign-react
+# wetsign-react
 
 Some actions on your site should only happen when a person really meant them: deleting a project, adding an
 admin, handing over ownership. This package lets your React app ask that person to approve the action (with a
@@ -10,10 +10,10 @@ approval; this package handles the browser part.
 ## Install
 
 ```sh
-npm install @cb-sigma/wetsign-react
+npm install wetsign-react
 ```
 
-React 18 or 19. It brings in `@cb-sigma/wetsign`, the plain-browser package that draws the approval window.
+React 18 or 19. It brings in `wetsign`, the plain-browser package that draws the approval window.
 
 ## A complete example
 
@@ -22,7 +22,7 @@ global `fetch`. Everything else about the request stays the same.
 
 ```tsx
 import { useState } from 'react';
-import { WetsignProvider, useWetsign } from '@cb-sigma/wetsign-react';
+import { WetsignProvider, useWetsign } from 'wetsign-react';
 
 export function App() {
   return (
@@ -105,7 +105,7 @@ People need to add a passkey on this computer, a security key, or their phone be
 Give them a page for it (the `enrollUrl` above points there):
 
 ```tsx
-import { WetsignEnroll } from '@cb-sigma/wetsign-react';
+import { WetsignEnroll } from 'wetsign-react';
 
 export function ApprovalSettings() {
   return (
@@ -125,7 +125,7 @@ needs a recent sign-in; when theirs is too old it says so and links to `signInUr
 Put `WetsignGuard` around anything that matters:
 
 ```tsx
-import { WetsignGuard, useWetsign } from '@cb-sigma/wetsign-react';
+import { WetsignGuard, useWetsign } from 'wetsign-react';
 
 function DangerZone({ project }: { project: string }) {
   const { fetch } = useWetsign();
@@ -213,7 +213,7 @@ approval), to your own site only, and is dropped unless it is a non-empty string
 This package only handles the browser. Your server decides which requests need an approval and checks it. Use one
 of:
 
-- **Node.js (Express):** [`@cb-sigma/wetsign-node`](../node), middleware you put on the routes to protect.
+- **Node.js (Express):** [`wetsign-node`](../node), middleware you put on the routes to protect.
 - **Go:** the [wetsign Go library](https://github.com/cB-Sigma/wetsign#add-it-to-your-site).
 - **Anything else:** the `wetsign proxy`, in front of your application, with the routes listed in a YAML file.
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { WetsignEnroll, WetsignGuard, WetsignProvider, useWetsign } from '@cb-sigma/wetsign-react';
+import { WetsignEnroll, WetsignGuard, WetsignProvider, useWetsign } from 'wetsign-react';
 
 // The custom trap on the delete button. Only software reading the page can find it (trapReach="assistive" puts it
 // in the accessibility tree too, with a line telling screen reader users to ignore it); people never see it.
