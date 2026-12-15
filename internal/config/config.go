@@ -35,10 +35,14 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 type File struct {
 	// Site names the requester in every approval. Required.
 	Site string `yaml:"site"`
-	// Mode is "proxy" (the gate is the reverse proxy in front of the application) or "authorizer" (Envoy or
-	// Traefik consult the gate). Required.
-	Mode   string `yaml:"mode"`
-	Listen string `yaml:"listen"`
+	// Mode is "proxy" (the gate is the reverse proxy in front of the application), "authorizer" (Envoy or
+	// Traefik consult the gate) or "engine" (a library in another language starts the gate next to the
+	// application and asks it over the loopback interface). Required.
+	Mode string `yaml:"mode"`
+	// EngineSecret is the engine's shared secret. It is never read from the file: the library that starts the
+	// engine passes it in the environment.
+	EngineSecret string `yaml:"-"`
+	Listen       string `yaml:"listen"`
 	// Origins are the origins the site's pages are served from. Required.
 	Origins []string `yaml:"origins"`
 	// Prefix is the public path of the gate's own endpoints. Default "/.wetsign/".
@@ -241,9 +245,16 @@ func Parse(raw []byte) (*File, error) {
 		}
 	}
 	need(f.Site != "", "site is required: it names the requester in every approval")
-	need(f.Mode == "proxy" || f.Mode == "authorizer", "mode must be proxy or authorizer")
+	need(f.Mode == "proxy" || f.Mode == "authorizer" || f.Mode == "engine", "mode must be proxy, authorizer or engine")
 	need(len(f.Origins) > 0, "origins is required")
-	need((f.Identity.Header != nil) != (f.Identity.Endpoint != nil), "identity needs exactly one of header or endpoint: the gate has no users of its own")
+	if f.Mode == "engine" {
+		// The application's own code tells the engine who is signed in and which requests are protected.
+		need(f.Identity.Header == nil && f.Identity.Endpoint == nil, "identity does not belong in engine mode: the library passes it")
+		need(len(f.Routes) == 0, "routes do not belong in engine mode: the application's middleware names them")
+		need(f.Upstream == "" && f.Authorizer == nil, "upstream and authorizer do not belong in engine mode")
+	} else {
+		need((f.Identity.Header != nil) != (f.Identity.Endpoint != nil), "identity needs exactly one of header or endpoint: the gate has no users of its own")
+	}
 	if f.Mode == "proxy" {
 		need(f.Upstream != "", "upstream is required in proxy mode")
 		need(f.Authorizer == nil, "authorizer settings do not belong in proxy mode")

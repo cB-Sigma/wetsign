@@ -18,6 +18,7 @@ import (
 	"github.com/cB-Sigma/wetsign/approver/builtin"
 	"github.com/cB-Sigma/wetsign/audit"
 	"github.com/cB-Sigma/wetsign/authorizer"
+	"github.com/cB-Sigma/wetsign/engine"
 	"github.com/cB-Sigma/wetsign/gate"
 	"github.com/cB-Sigma/wetsign/httpsig"
 	"github.com/cB-Sigma/wetsign/identity"
@@ -76,7 +77,9 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 
 	var id gate.IdentityFunc
 	var err error
-	if h := f.Identity.Header; h != nil {
+	if f.Mode == "engine" {
+		id = engine.Identity
+	} else if h := f.Identity.Header; h != nil {
 		id, err = identity.Header(h.Subject, h.AuthTime)
 	} else {
 		e := f.Identity.Endpoint
@@ -94,7 +97,7 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 	cfg := gate.Config{
 		Site: f.Site, Identity: id, Prefix: f.Prefix, Origins: f.Origins, HopKey: hop,
 		ChallengeTTL: dur(f.ChallengeTTL), RedeemWindow: dur(f.RedeemWindow), MaxBody: f.MaxBody, MaxPerMinute: f.MaxPerMinute,
-		Mode: map[string]string{"proxy": gate.ModeProxy, "authorizer": gate.ModeAuthorizer}[f.Mode],
+		Mode: map[string]string{"proxy": gate.ModeProxy, "authorizer": gate.ModeAuthorizer, "engine": gate.ModeMiddleware}[f.Mode],
 		Caps: map[string]gate.Tier{},
 	}
 	for k, v := range f.Caps {
@@ -282,6 +285,18 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 	for _, r := range f.Routes {
 		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Template, BindHeaders: r.BindHeaders,
 			Require: gate.Requirement{Tier: gate.Tier(r.Tier), VerifiedSeparation: r.VerifiedSeparation}})
+	}
+	if f.Mode == "engine" {
+		e, err := engine.New(g, f.EngineSecret)
+		if err != nil {
+			return nil, err
+		}
+		srv.Public = e
+		if f.Listen == "" {
+			srv.PublicListen = "127.0.0.1:0"
+		}
+		ok = true
+		return srv, nil
 	}
 	if len(routes) == 0 {
 		log.Warn("no route is gated: the gate passes everything through")
