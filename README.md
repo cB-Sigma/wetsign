@@ -7,8 +7,8 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/cB-Sigma/wetsign)](go.mod)
 [![License](https://img.shields.io/github/license/cB-Sigma/wetsign)](LICENSE)
 
-wetsign makes sure a person approved the important things your website does: submitting a filing, deleting an
-account, signing a document, changing who gets paid. Without that approval, the action does not happen.
+wetsign makes sure a person really meant the important things done on your website: deleting a project for good,
+adding an admin, signing a document, changing who gets paid. Without their approval, the action does not happen.
 
 Payments usually have this already: your bank or UPI app asks you to approve each one. wetsign brings the same
 idea to everything else.
@@ -17,12 +17,12 @@ idea to everything else.
 flowchart TB
     subgraph before["Without wetsign"]
         direction LR
-        a1["🤖 AI agent<br/>using your browser"] -- "clicks Submit" --> s1["Website"] --> d1["❌ Filing submitted.<br/>Nobody asked you."]
+        a1["🤖 AI agent<br/>using your browser"] -- "clicks Delete" --> s1["Website"] --> d1["❌ Project deleted.<br/>Nobody asked you."]
     end
     subgraph after["With wetsign"]
         direction LR
-        a2["🤖 AI agent<br/>using your browser"] -- "clicks Submit" --> s2["Website<br/>waits"] -- "asks you" --> p2["🧑 You, on your phone<br/>or security key:<br/><i>Submit GSTR-3B for Nov 2026?</i>"]
-        p2 -- "Approve" --> d2["✅ Filing submitted"]
+        a2["🤖 AI agent<br/>using your browser"] -- "clicks Delete" --> s2["Website<br/>waits"] -- "asks you" --> p2["🧑 You, with your passkey,<br/>security key or phone:<br/><i>Delete project Apollo permanently?</i>"]
+        p2 -- "Approve" --> d2["✅ Project deleted"]
         p2 -- "Ignore or refuse" --> x2["🚫 Nothing happens"]
     end
     before ~~~ after
@@ -33,24 +33,115 @@ flowchart TB
 AI agents can now use a person's computer for them. They click and type in the person's own browser, already
 signed in to your site. To your server, the agent looks exactly like the person.
 
-So an agent can submit, delete or sign on someone's behalf, and neither you nor they may have meant it to. It
-might have misunderstood, or a web page might have told it to.
+So an agent can delete, sign or change things on someone's behalf, and neither you nor they may have meant it to.
+It might have misunderstood, or a web page might have told it to.
 
-wetsign does not try to spot the agent. It asks for something an agent on the desktop cannot easily give: a
-touch on a security key, or an approval on the person's phone, for **this one action**.
+## Add it to your site
 
-## What it does
+Two small pieces: a wrapper around the part of your page you care about, and one line on the server route behind
+it. Everything else on your site is left alone.
 
-1. **It puts the action on hold.** When a protected request arrives, nothing happens yet.
-2. **It asks the person.** In plain words, taken from the request itself: "Submit GSTR-3B for November 2026?"
+```mermaid
+flowchart LR
+    subgraph page["Your page"]
+        G["&lt;WetsignGuard&gt;<br/>around the Delete button"]
+    end
+    subgraph server["Your server"]
+        R["wetsign.guard(...)<br/>on DELETE /api/projects/:id"]
+    end
+    G -- "the request, plus<br/>what the page noticed" --> R
+    R -- "looks like a person" --> OK["✅ Runs"]
+    R -- "looks automated,<br/>or you said always ask" --> ASK["🧑 Asks the person first"]
+    ASK -- "approved" --> OK
+```
+
+**On the server** (Node and Express):
+
+```sh
+npm install @cb-sigma/wetsign-node
+```
+
+```js
+import { createWetsign } from '@cb-sigma/wetsign-node';
+
+const wetsign = createWetsign({
+  site: 'Example',
+  origin: 'https://app.example',
+  identify: (req) => (req.session.user ? { subject: req.session.user, authTime: req.session.signedInAt } : null),
+});
+app.use(wetsign.handler());
+
+app.delete(
+  '/api/projects/:id',
+  wetsign.guard({ tier: 1, message: (req) => `Delete project ${req.params.id} permanently` }),
+  deleteProject, // your own handler, unchanged
+);
+```
+
+`identify` is your own sign-in telling wetsign who is asking. `message` is the sentence the person sees.
+`tier` is how the person must approve: 1 is a passkey on their computer, 2 a security key, 3 their phone.
+
+**On the page** (React):
+
+```sh
+npm install @cb-sigma/wetsign-react
+```
+
+```tsx
+import { WetsignGuard, useWetsign } from '@cb-sigma/wetsign-react';
+
+function DeleteProject({ id }) {
+  const { fetch, waiting } = useWetsign();
+  return (
+    <WetsignGuard>
+      <button onClick={() => fetch(`/api/projects/${id}`, { method: 'DELETE' })}>
+        {waiting ? 'Waiting for your approval…' : 'Delete project permanently'}
+      </button>
+    </WetsignGuard>
+  );
+}
+```
+
+That is all. The approval window, the passkey prompt and the retry are handled for you.
+
+A complete small app, with tests, is in [examples/node-react](examples/node-react). The packages:
+[Node](sdk/node/README.md), [React](sdk/react/README.md), and [plain browser](web/README.md) for pages without
+React.
+
+## Ask every time, or only when it looks automated
+
+You choose per action.
+
+| Setting | What happens | Use it for |
+| --- | --- | --- |
+| `when: 'always'` (the default) | The person approves every time. | Anything you cannot undo: deleting, signing, paying. |
+| `when: 'suspected'` | People are left alone. An approval is asked only when the request looks automated. | Everyday actions, such as adding an admin. |
+
+How does it know? The guard on the page watches how the action was done and sends what it noticed. The server
+turns that into a score from 0 to 100, and asks when the score is 50 or more.
+
+- **Signs it looks for:** clicks with no mouse movement behind them, text that appears without key presses,
+  browser automation, a request that names itself an AI agent, a request that arrives with no page behind it.
+- **Traps people never meet:** a hidden instruction and an invisible button that only software reading the page
+  would follow. You can write your own instruction, for example one that sends the agent off to play a game.
+- **The CAPTCHA you already run:** scores from reCAPTCHA, Turnstile or hCaptcha can be added
+  ([how](docs/integrations/captcha-scores.md)).
+
+The score is worked out on the server, and a request with no evidence, or with evidence that does not check out,
+counts as automated. So skipping the page does not skip the question.
+
+> **These signs are hints, not proof.** A careful agent can look like a person, and none of this has been tested
+> against a real AI agent product. Use `when: 'always'` wherever a miss would hurt.
+
+## What an approval is
+
+1. **The action is put on hold.** Nothing happens yet.
+2. **The person is asked**, in plain words taken from the request itself: "Delete project Apollo permanently?"
 3. **The person approves** with a passkey, a security key, or their phone.
 4. **Exactly what they approved goes through, once.**
 
-wetsign remembers the request it showed the person, and that is the one it lets through. So nothing can be
-swapped in after the approval.
-
-If the request changes after the approval (the form, the period, the figures), the approval is void and nothing
-happens. An approval cannot be used twice.
+wetsign remembers the request it showed the person, and that is the one it lets through. If anything about it
+changes after the approval, the approval is void. An approval cannot be used twice.
 
 ## How sure can you be?
 
@@ -71,107 +162,25 @@ If no strong enough way to approve is set up, wetsign refuses the action. It nev
 > listed in the [agent test plan](docs/security/agent-test-plan.md). Read the
 > [threat model](docs/security/threat-model.md) before you rely on it.
 
-## Try it in two minutes
+## Not on Node?
+
+| You run | Use | How |
+| --- | --- | --- |
+| A Go application | The Go library | Wrap the routes you want protected. [Quick start](docs/getting-started/quickstart.md) |
+| Envoy or Traefik (3.3 or later) | `wetsign authorizer` | Your proxy asks wetsign about each request. [Guide](docs/integrations/proxies.md) |
+| Anything else | `wetsign proxy` | Put it in front of your application and list the routes in a [YAML file](examples/config/proxy.yaml). |
+
+Pages without React use one script and the `<wetsign-guard>` element; see the [browser package](web/README.md).
+
+To look around first, there is a small pretend portal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cB-Sigma/wetsign/main/scripts/install.sh | sh
 wetsign demo
 ```
 
-Or, from a checkout with Go 1.26: `go run ./cmd/wetsign demo`
-
-Open <http://localhost:8080>. It is a small pretend portal.
-
-1. Sign in with any name. There is no password.
-2. Open **Security** and add a passkey.
-3. On the **Dashboard**, try the first action (the demo uses a pretend payment, because it is the one that works
-   with a passkey on your own computer). You are asked to approve; then it goes through, once.
-4. Click **Delete account permanently**. It is refused, because the demo has no security key set up and wetsign
-   will not settle for less.
-
-## Add it to your site
-
-You choose which parts of your site need an approval. Everything else is left alone.
-
-```mermaid
-flowchart LR
-    B["Browser"] --> W{"wetsign:<br/>is this route<br/>on your list?"}
-    W -- "No<br/>/home, /search, /profile,<br/>everything else" --> A["Your application,<br/>unchanged"]
-    W -- "Yes<br/>POST /filings<br/>DELETE /account" --> P["Ask the person first"]
-    P -- "approved" --> A
-```
-
-"Your list" is a few lines. With the proxy, it is a YAML file:
-
-```yaml
-routes:
-  - match: POST /filings
-    tier: 3                          # approve on the phone
-    message: "Submit {{.json.form}} for {{.json.period}}"
-  - match: DELETE /account
-    tier: 2                          # touch a security key
-    verified_separation: true
-    message: Delete account permanently
-```
-
-`message` is the sentence the person sees. Your application's own code does not change.
-
-There are three ways to put wetsign in place. Pick the one that matches what you run.
-
-| You run | Use | How |
-| --- | --- | --- |
-| A Go application | The Go library | Wrap the routes you want protected. This is the strongest option. |
-| Anything else | `wetsign proxy` | Put it in front of your application and list the routes in a YAML file. nginx and Caddy can sit in front of it. |
-| Envoy or Traefik (3.3 or later) | `wetsign authorizer` | Your proxy asks wetsign about each request. |
-
-**In Go:**
-
-```go
-b, err := builtin.New(builtin.Config{RPID: "portal.example", Origins: []string{"https://portal.example"}})
-if err != nil {
-	log.Fatal(err)
-}
-g, err := gate.New(gate.Config{Site: "Example portal", Identity: currentUser, Approvers: b.Approvers()})
-if err != nil {
-	log.Fatal(err)
-}
-mux := http.NewServeMux()
-mux.Handle("/.wetsign/", g.Handler()) // the approval endpoints, the script and enrolment
-mux.Handle("POST /api/filing", g.Guard(gate.Route{
-	Require: gate.Requirement{Tier: gate.TierFriction},
-	Summarize: func(r *http.Request, body []byte) (gate.Summary, error) {
-		var f struct{ Form, Period string }
-		if err := json.Unmarshal(body, &f); err != nil { // the same bytes your handler will read
-			return gate.Summary{}, err
-		}
-		return gate.Summary{Message: "Submit " + f.Form + " for " + f.Period, Risk: "submit"}, nil
-	},
-})(http.HandlerFunc(submitFiling)))
-log.Fatal(http.ListenAndServe(":8080", mux))
-```
-
-`currentUser` is your own sign-in: a function that says who the request belongs to. wetsign has no users of its
-own.
-
-**With the proxy:** start from [examples/config/proxy.yaml](examples/config/proxy.yaml).
-
-**On the page:** one script and one element. It shows the approval dialog and sends the request again afterwards.
-
-```html
-<script src="/.wetsign/wetsign.js"></script>
-
-<wetsign-action label="Submit GSTR-3B for November 2026" risk="submit" json>
-  <form action="/api/filing" method="post">
-    <input name="form" value="GSTR-3B">
-    <input name="period" value="November 2026">
-    <button type="submit"></button>
-  </form>
-</wetsign-action>
-```
-
-The page part is a convenience. The protection is on the server, and holds even if the page is skipped.
-
-Full steps are in the [quick start](docs/getting-started/quickstart.md).
+Open <http://localhost:8080>, sign in with any name, add a passkey under **Security**, and try the actions on the
+**Dashboard**.
 
 ## It uses what you already have
 
@@ -195,7 +204,7 @@ Every action that runs gets a signed receipt: who approved what, when, and how.
 
 ## What it does not do
 
-- It does not detect AI agents.
+- It does not reliably detect AI agents. The signs it looks for are hints; the approval is the protection.
 - It does not prove the person understood what they approved. A careless or tricked person still approves.
 - It only protects the actions you list. Everything else on your site works as before.
 - If your application can be reached without going through wetsign, it is not protected.
@@ -205,6 +214,9 @@ Every action that runs gets a signed receipt: who approved what, when, and how.
 | Part | Tested against |
 | --- | --- |
 | The core, in a real browser | 8 browser tests: approving, tampering, replay, the phone flow |
+| The Node and React packages | Their own tests, against the real wetsign program; Linux only so far |
+| Spotting automation, and the traps | Browser automation (Playwright) only. **No real AI agent.** |
+| reCAPTCHA, Turnstile, hCaptcha scores | Stand-ins only. **Experimental.** |
 | Redis, Valkey, Postgres, Vault, OpenBao, Open Policy Agent, Keycloak, Envoy, Traefik | The real products, in CI |
 | Security key | A software stand-in only. **Not a physical key.** |
 | Duo, your-own-approval-app, SMS codes, UPI | Stand-ins only. Treat as **experimental**. |
@@ -215,7 +227,7 @@ The exact versions, and everything that is experimental, are in the [changelog](
 reviewed for security before release; what the review found and fixed is listed there too.
 
 Not built yet: Aadhaar eSign, DSC signing, adapters for Auth0, Okta and privacyIDEA, and libraries for languages
-other than Go.
+other than Go and Node.
 
 ## Learn more
 
