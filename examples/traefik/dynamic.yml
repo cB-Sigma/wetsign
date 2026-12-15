@@ -1,0 +1,58 @@
+# Traefik in front of an application, consulting wetsign (authorizer mode) through ForwardAuth.
+# Needs Traefik 3.3 or later: 3.2.5 refuses forwardBody. Tested with 3.3.7 to 3.8.2 by
+# authorizer/integration_test.go (TestIntegrationTraefik), which generates this file with loopback addresses.
+#
+#   app:3000      the application
+#   wetsign:8080  wetsign's public listener: the gate's own endpoints under /.wetsign/
+#   wetsign:9090  wetsign's check endpoint (authorizer.listen); reachable by Traefik only
+http:
+  routers:
+    # The gate's own endpoints go straight to wetsign, without the check.
+    wetsign:
+      entryPoints: [web]
+      rule: "PathPrefix(`/.wetsign/`)"
+      priority: 1000
+      service: wetsign
+    # Everything else is checked, not only the gated paths, so that the authorizer sees and refuses variants of a
+    # gated path (/API/pay, /api/pay/).
+    site:
+      entryPoints: [web]
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      middlewares: [wetsign-approval, wetsign-strip]
+      service: app
+
+  middlewares:
+    wetsign-approval:
+      forwardAuth:
+        address: http://wetsign:9090/authz
+        # Show wetsign the body. Without it wetsign hashes an empty body.
+        forwardBody: true
+        # Must be set: the default is no limit. No larger than wetsign's max_body (1 MiB by default). Over it
+        # Traefik answers 401 with an empty body, for every request through this middleware.
+        maxBodySize: 1048576
+        # Must stay false. The test showed that with false, X-Forwarded-Method/-Uri/-Host sent by a client are
+        # replaced with the real values. With true Traefik passes the client's own values on (not tested).
+        trustForwardHeader: false
+        # What the gate needs from the original request. Add your session cookie or identity headers here if they
+        # are named differently.
+        authRequestHeaders: [Cookie, Content-Type, Content-Encoding, Wetsign-Approval]
+        # Copied onto the request forwarded to the application when the gate allows it. Traefik also removes a
+        # client's own header of this name from the forwarded request.
+        authResponseHeaders: [Wetsign-Receipt]
+        # Traefik 3.4 and later only: send the check with the original method instead of GET. wetsign reads the
+        # method from X-Forwarded-Method either way.
+        # preserveRequestMethod: true
+    # The retry token is spent by the time the request is forwarded; the application has no use for it.
+    wetsign-strip:
+      headers:
+        customRequestHeaders:
+          Wetsign-Approval: ""
+
+  services:
+    wetsign:
+      loadBalancer:
+        servers: [{url: "http://wetsign:8080"}]
+    app:
+      loadBalancer:
+        servers: [{url: "http://app:3000"}]

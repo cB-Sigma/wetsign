@@ -1,0 +1,36 @@
+# wetsign consulted by Traefik (ForwardAuth with forwardBody).
+#   wetsign authorizer -config wetsign.yaml
+site: Example portal
+mode: authorizer
+# The gate's own endpoints (/.wetsign/...). Traefik routes /.wetsign/ here without the middleware.
+listen: ":8080"
+origins: ["https://portal.example"]
+
+authorizer:
+  dialect: traefik
+  # The check endpoint. It believes X-Forwarded-Method, -Host and -Uri, so bind it where only Traefik can reach it
+  # (a private interface, a network policy), never on the site's public address.
+  listen: ":9090"
+
+# Who is signed in. Traefik passes the cookie (authRequestHeaders in dynamic.yml); the gate asks the application.
+identity:
+  endpoint:
+    url: http://app:3000/whoami      # 200 {"sub": "...", "auth_time": 1797346800} for a signed-in session
+
+routes:
+  - match: POST /api/pay
+    tier: 1
+    summary:
+      verb: "Pay {{.json.amount}} to {{.json.payee}}"
+      risk: payment
+      fields:
+        - {label: Payee, value: "{{.json.payee}}"}
+
+approvers:
+  builtin:
+    rp_id: portal.example
+    credentials: file
+    credentials_file: /var/lib/wetsign/credentials.json
+
+# Traefik's maxBodySize must not be larger than this.
+# max_body: 1048576
