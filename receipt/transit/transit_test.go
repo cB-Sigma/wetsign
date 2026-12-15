@@ -94,12 +94,12 @@ func (f *fakeTransit) set(fn func(f *fakeTransit)) {
 func fail(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]any{"errors": []string{msg}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"errors": []string{msg}})
 }
 
 func reply(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"data": data})
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 }
 
 func (f *fakeTransit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +224,7 @@ func (f *fakeTransit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "notbase64":
 			enc = "!!!***"
 		case "body":
-			w.Write([]byte(`{"data": "not an object"`))
+			_, _ = w.Write([]byte(`{"data": "not an object"`))
 			return
 		}
 		label := ver
@@ -442,7 +442,7 @@ func TestTokenFileReread(t *testing.T) {
 func TestRedirectNotFollowed(t *testing.T) {
 	var leaked bool
 	var mu sync.Mutex
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		leaked = leaked || r.Header.Get("X-Vault-Token") != ""
 		mu.Unlock()

@@ -311,8 +311,8 @@ func (a *Approver) Start(ctx context.Context, s *gate.Session) (any, error) {
 	return client, nil
 }
 
-func digits(s string, min, max int) bool {
-	if len(s) < min || len(s) > max {
+func digits(s string, minLen, maxLen int) bool {
+	if len(s) < minLen || len(s) > maxLen {
 		return false
 	}
 	for _, c := range s {
@@ -381,16 +381,16 @@ func (a *Approver) Poll(ctx context.Context, s *gate.Session) (gate.Outcome, err
 		return gate.Outcome{Status: gate.StatusDenied, Reason: "Duo denied"}, nil
 	case "allow":
 		if r.Status != "allow" {
-			return gate.Outcome{}, fmt.Errorf("Duo allowed without a push (status %q)", short(r.Status))
+			return gate.Outcome{}, fmt.Errorf("Duo allowed without a push (status %q)", short(r.Status)) //nolint:staticcheck // ST1005: "Duo" is a proper noun (the vendor's name)
 		}
 		if remembered {
-			return gate.Outcome{}, errors.New("Duo allowed on a remembered device")
+			return gate.Outcome{}, errors.New("Duo allowed on a remembered device") //nolint:staticcheck // ST1005: "Duo" is a proper noun (the vendor's name)
 		}
 		if strings.Contains(msg, "bypass") || strings.Contains(msg, "remember") || strings.Contains(msg, "trusted") {
-			return gate.Outcome{}, errors.New("Duo allowed without a push")
+			return gate.Outcome{}, errors.New("Duo allowed without a push") //nolint:staticcheck // ST1005: "Duo" is a proper noun (the vendor's name)
 		}
 		if expired {
-			return gate.Outcome{}, errors.New("Duo allowed after the push's lifetime")
+			return gate.Outcome{}, errors.New("Duo allowed after the push's lifetime") //nolint:staticcheck // ST1005: "Duo" is a proper noun (the vendor's name)
 		}
 		ev, err := json.Marshal(Evidence{TxID: st.TxID, Status: r.Status, VerifiedPush: st.Verified})
 		if err != nil {

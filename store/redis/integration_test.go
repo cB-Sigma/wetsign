@@ -81,14 +81,14 @@ func startRedisServer(t *testing.T) (string, func()) {
 		t.Skipf("cannot start redis-server: %v", err)
 	}
 	done := make(chan struct{})
-	go func() { cmd.Wait(); close(done) }()
+	go func() { _ = cmd.Wait(); close(done) }()
 	stop := func() {
 		select {
 		case <-done:
 			return
 		default:
 		}
-		cmd.Process.Kill()
+		_ = cmd.Process.Kill()
 		<-done
 	}
 	t.Cleanup(stop)
@@ -107,23 +107,40 @@ func startValkey(t *testing.T) (string, func()) {
 	if err := exec.Command("docker", "info").Run(); err != nil {
 		t.Skip("the docker daemon is not reachable")
 	}
-	out, err := exec.Command("docker", "run", "-d", "--rm", "-p", "127.0.0.1::6379", image,
-		"valkey-server", "--save", "", "--appendonly", "no").CombinedOutput()
+	// Output, not CombinedOutput: when the image is not cached, docker prints the pull's progress on standard
+	// error, and only the container ID on standard output.
+	out, err := exec.Command("docker", "run", "-d", "-p", "127.0.0.1::6379", image,
+		"valkey-server", "--save", "", "--appendonly", "no").Output()
 	if err != nil {
-		t.Skipf("cannot start %s: %v: %s", image, err, strings.TrimSpace(string(out)))
+		t.Skipf("cannot start %s: %v", image, err)
 	}
-	id := strings.TrimSpace(string(out))
+	lines := strings.Fields(string(out))
+	if len(lines) == 0 {
+		t.Fatalf("docker run printed no container ID")
+	}
+	id := lines[len(lines)-1]
 	stopped := false
 	stop := func() {
 		if !stopped {
 			stopped = true
-			exec.Command("docker", "rm", "-f", id).Run()
+			_ = exec.Command("docker", "rm", "-f", id).Run()
 		}
 	}
 	t.Cleanup(stop)
-	pout, err := exec.Command("docker", "port", id, "6379/tcp").Output()
-	if err != nil {
-		t.Fatalf("docker port: %v", err)
+	// The published port can take a moment to appear. The container is kept (no --rm) so that, if it exited,
+	// its own log says why.
+	var pout []byte
+	for deadline := time.Now().Add(15 * time.Second); ; {
+		pout, err = exec.Command("docker", "port", id, "6379/tcp").Output()
+		if err == nil && len(strings.TrimSpace(string(pout))) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			logs, _ := exec.Command("docker", "logs", "--tail", "30", id).CombinedOutput()
+			state, _ := exec.Command("docker", "inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}}", id).CombinedOutput()
+			t.Fatalf("docker port: %v; container %s; logs:\n%s", err, strings.TrimSpace(string(state)), logs)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	addr := strings.TrimSpace(strings.SplitN(string(pout), "\n", 2)[0])
 	waitReady(t, addr)

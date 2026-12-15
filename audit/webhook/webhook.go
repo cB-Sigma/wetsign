@@ -88,7 +88,8 @@ func New(cfg Config) (*Sink, error) {
 	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" {
 		return nil, errors.New("wetsign webhook: URL is not usable")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname())) {
+	loopbackHTTP := u.Scheme == "http" && loopback(u.Hostname())
+	if u.Scheme != "https" && !loopbackHTTP {
 		return nil, errors.New("wetsign webhook: URL must use https")
 	}
 	if cfg.Key == nil || cfg.Key.ID == "" || len(cfg.Key.Private) == 0 {

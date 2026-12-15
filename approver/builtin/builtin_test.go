@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,14 +77,14 @@ func newWorld(t *testing.T, mut func(*Config)) *world {
 	w.g = g
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
-	sum := func(r *http.Request, body []byte) (gate.Summary, error) {
+	sum := func(_ *http.Request, body []byte) (gate.Summary, error) {
 		return gate.Summary{Verb: "Submit filing " + string(body), Risk: "submit"}, nil
 	}
-	h := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		w.mu.Lock()
 		w.ran++
 		w.mu.Unlock()
-		io.WriteString(rw, "ok")
+		_, _ = io.WriteString(rw, "ok")
 	})
 	mux.Handle("POST /t1", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierFriction}, Summarize: sum})(h))
 	mux.Handle("POST /t2", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresence, VerifiedSeparation: true}, Summarize: sum})(h))
@@ -225,7 +224,11 @@ func reverify(t *testing.T, ev Evidence, challenge string) {
 	if err := webauthncbor.Unmarshal(pk, &cose); err != nil {
 		t.Fatal(err)
 	}
-	pub := ecdsa.PublicKey{Curve: softauthn.NewKey().Curve, X: new(big.Int).SetBytes(cose[-2].([]byte)), Y: new(big.Int).SetBytes(cose[-3].([]byte))}
+	point := append(append([]byte{4}, cose[-2].([]byte)...), cose[-3].([]byte)...)
+	pub, err := ecdsa.ParseUncompressedPublicKey(softauthn.NewKey().Curve, point)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cdj, _ := b64.DecodeString(ev.ClientDataJSON)
 	var cd struct{ Challenge, Type, Origin string }
 	_ = json.Unmarshal(cdj, &cd)
@@ -236,7 +239,7 @@ func reverify(t *testing.T, ev Evidence, challenge string) {
 	sig, _ := b64.DecodeString(ev.Signature)
 	cdh := sha256.Sum256(cdj)
 	h := sha256.Sum256(append(ad, cdh[:]...))
-	if !ecdsa.VerifyASN1(&pub, h[:], sig) {
+	if !ecdsa.VerifyASN1(pub, h[:], sig) {
 		t.Fatal("the evidence in the receipt does not verify")
 	}
 }
@@ -328,7 +331,7 @@ func TestForgedAssertionsAreRejected(t *testing.T) {
 
 	other := w.challenge("/t1", "alice", `{"other":true}`)
 	forgeries := map[string]func(c challenge) func([]byte) []byte{
-		"signature over another approval's challenge": func(c challenge) func([]byte) []byte {
+		"signature over another approval's challenge": func(_ challenge) func([]byte) []byte {
 			return func([]byte) []byte { return dev.Assert(id, nil, "portal.test", other.value) }
 		},
 		"wrong origin": func(c challenge) func([]byte) []byte {
@@ -361,7 +364,7 @@ func TestForgedAssertionsAreRejected(t *testing.T) {
 		"another subject's credential": func(c challenge) func([]byte) []byte {
 			return func([]byte) []byte { return bobDev.Assert(bobDev.CredentialIDs()[0], nil, "portal.test", c.value) }
 		},
-		"garbage": func(c challenge) func([]byte) []byte { return func([]byte) []byte { return []byte(`{"id":"x"}`) } },
+		"garbage": func(_ challenge) func([]byte) []byte { return func([]byte) []byte { return []byte(`{"id":"x"}`) } },
 	}
 	for name, forge := range forgeries {
 		c := w.challenge("/t1", "alice", `{"n":1}`)
@@ -652,5 +655,56 @@ func TestFileCredentialsSurviveAReopen(t *testing.T) {
 	got, _ := s2.List(context.Background(), "alice")
 	if len(got) != 1 || !bytes.Equal(got[0].Data.ID, []byte{1, 2, 3}) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// The signed-in page can post anything to the gate's complete endpoint. It must not be able to stand in for the
+// phone page, even holding the phone token and a valid assertion from a phone credential.
+func TestThePhoneApproverIsCompletedOnThePhonePageOnly(t *testing.T) {
+	w := newWorld(t, func(c *Config) { c.NoCoolDown = true; c.RefusePhoneInSignedInBrowser = true })
+	w.login("alice")
+	phone := passkeyDevice()
+	w.enrolPhone("alice", phone)
+	c := w.challenge("/t3", "alice", `1`)
+	_, start := w.call("POST", "/.wetsign/approvals/"+c.id+"/start", "alice", map[string]string{"approver": IDPhone})
+	token := fragment(t, start["client"].(map[string]any)["url"].(string))[2]
+	assertion := phone.Assert(phone.CredentialIDs()[0], nil, "portal.test", c.value)
+	for _, proof := range []string{"", strings.Repeat("0", 64)} {
+		st, out := w.call("POST", "/.wetsign/approvals/"+c.id+"/complete", "alice", map[string]any{"approver": IDPhone,
+			"response": map[string]any{"token": token, "credential": json.RawMessage(assertion), "signed_in": false, "proof": proof}})
+		if st == 200 || out["retry_token"] != nil {
+			t.Fatalf("the desktop completed the phone approver (proof %q): %v", proof, out)
+		}
+	}
+	if w.ran != 0 {
+		t.Fatal("ran")
+	}
+}
+
+func TestEnrolmentsAreFinishedAtTheirOwnEndpoint(t *testing.T) {
+	w := newWorld(t, nil)
+	w.login("alice")
+	dev := passkeyDevice()
+	_, begin := w.call("POST", "/.wetsign/x/builtin/credentials/begin", "alice", map[string]string{"mode": ModePasskey})
+	opts, _ := json.Marshal(begin["options"])
+	cred, _ := dev.Create(opts)
+	// A desktop enrolment sent to the unauthenticated phone endpoint, from another origin, after the sign-in went stale.
+	w.advance(4 * time.Minute)
+	if st, out := w.call("POST", "/.wetsign/x/builtin/phone/enrol/finish", "", map[string]any{"token": begin["session"], "credential": json.RawMessage(cred)}, "Origin", "https://evil.example"); st == 200 {
+		t.Fatalf("a desktop enrolment was finished at the phone endpoint: %v", out)
+	}
+	// It was not used up by that attempt.
+	w.login("alice")
+	if st, out := w.call("POST", "/.wetsign/x/builtin/credentials/finish", "alice", map[string]any{"session": begin["session"], "credential": json.RawMessage(cred)}); st != 200 {
+		t.Fatalf("the proper endpoint: %d %v", st, out)
+	}
+	// And a phone enrolment cannot be finished from the desktop endpoint.
+	_, pb := w.call("POST", "/.wetsign/x/builtin/phone/enrol/begin", "alice", map[string]string{"label": "p"})
+	tok := fragment(t, pb["url"].(string))[1]
+	_, o := w.phoneCall("phone/enrol/options", map[string]string{"token": tok}, "")
+	popts, _ := json.Marshal(o["options"])
+	pcred, _ := passkeyDevice().Create(popts)
+	if st, _ := w.call("POST", "/.wetsign/x/builtin/credentials/finish", "alice", map[string]any{"session": tok, "credential": json.RawMessage(pcred)}); st == 200 {
+		t.Fatal("a phone credential was created from the desktop endpoint")
 	}
 }

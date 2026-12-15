@@ -151,7 +151,11 @@ func verifyReceipt(args []string) error {
 	var err error
 	if strings.HasPrefix(*src, "http://") || strings.HasPrefix(*src, "https://") {
 		c := &http.Client{Timeout: 10 * time.Second}
-		res, gerr := c.Get(*src)
+		req, rerr := http.NewRequestWithContext(context.Background(), http.MethodGet, *src, nil)
+		if rerr != nil {
+			return rerr
+		}
+		res, gerr := c.Do(req)
 		if gerr != nil {
 			return gerr
 		}

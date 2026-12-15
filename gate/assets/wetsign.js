@@ -348,6 +348,11 @@ img.qr { display: block; width: 220px; height: 220px; background: #fff; padding:
   };
   var ADVISORY = "This step must be completed by a person.";
   var POLL_MS = 1500;
+  var SVG_START = /^\s*<svg[\s>]/;
+  var CODE_REJECTED = "That code was not accepted. Check the message and try again.";
+  function wantsCode(client) {
+    return !!client && typeof client === "object" && client.input === "code";
+  }
   function approveName(a, verb) {
     let prefix;
     switch (a.kind) {
@@ -429,6 +434,23 @@ li button { width: 100%; }
 .countdown { font-size: 0.9em; color: var(--_muted); font-variant-numeric: tabular-nums; }
 .screen > * + * { margin-top: 0.75rem; }
 .screen p { margin-bottom: 0; }
+.code-form { display: grid; gap: 0.5rem; }
+.code-form label { font-weight: 600; }
+.code-form input {
+  font: inherit;
+  font-size: 1.4em;
+  letter-spacing: 0.2em;
+  font-variant-numeric: tabular-nums;
+  width: 12ch;
+  padding: 0.35em 0.5em;
+  border: 1px solid var(--_border);
+  border-radius: var(--_radius);
+  background: var(--_bg);
+  color: var(--_fg);
+}
+.code-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.code-error:empty { display: none; }
+.code-error { margin: 0; }
 `;
   var WetsignDialog = class extends HTMLElement {
     #dialog;
@@ -633,6 +655,7 @@ li button { width: 100%; }
         return;
       }
       if (ctrl.signal.aborted) return;
+      if (wantsCode(started.client)) return this.#code(a, ap, started.client, ctrl);
       switch (ap.kind) {
         case "webauthn":
         case "webauthn-key":
@@ -686,7 +709,7 @@ li button { width: 100%; }
     }
     async #phone(a, client, ctrl) {
       const c = client || {};
-      if (typeof c.qr_svg !== "string" || !/^\s*<svg[\s>]/.test(c.qr_svg)) {
+      if (typeof c.qr_svg !== "string" || !SVG_START.test(c.qr_svg)) {
         return this.#showChoice("The approval service sent no code for your phone.", true);
       }
       const img = h("img", { class: "qr", alt: "QR code to approve on your phone", width: "220", height: "220" });
@@ -700,7 +723,7 @@ li button { width: 100%; }
     }
     async #popup(a, client, ctrl) {
       const url = client?.url;
-      let target = null;
+      let target;
       try {
         target = typeof url === "string" ? new URL(url, location.href) : null;
       } catch {
@@ -726,10 +749,111 @@ li button { width: 100%; }
         return false;
       });
     }
+    /** The code view: the person types the code a message brought them; the gate checks it. */
+    #code(a, ap, client, ctrl, note = "") {
+      if (ctrl.signal.aborted || this.#settled || this.#final) return;
+      const c = client || {};
+      const digits = typeof c.digits === "number" && Number.isInteger(c.digits) && c.digits >= 4 && c.digits <= 12 ? c.digits : 0;
+      const parts = [h("p", {}, typeof c.message === "string" && c.message ? c.message : "Enter the code sent to you.")];
+      if (typeof c.ref === "string" && c.ref) parts.push(h("p", {}, "Reference in the message: ", h("strong", {}, c.ref)));
+      const input = h("input", {
+        id: "wetsign-code",
+        name: "code",
+        type: "text",
+        inputmode: "numeric",
+        autocomplete: "one-time-code",
+        pattern: "[0-9]*",
+        maxlength: digits ? String(digits) : void 0,
+        required: true,
+        spellcheck: "false",
+        "aria-describedby": "wetsign-code-error"
+      });
+      const error = h("p", { class: "code-error error", id: "wetsign-code-error", role: "alert" });
+      const submit = h("button", { type: "submit", class: "primary" }, "Confirm with code: " + a.summary.verb);
+      const resend = h("button", { type: "button" }, "Send a new code");
+      const form = h(
+        "form",
+        { class: "code-form", novalidate: true },
+        h("label", { for: "wetsign-code" }, "Code from your phone"),
+        input,
+        error,
+        h("div", { class: "code-actions" }, submit, resend)
+      );
+      const busy = (on) => {
+        submit.disabled = on;
+        resend.disabled = on;
+        input.readOnly = on;
+      };
+      const showError = (text) => {
+        error.textContent = text;
+        input.setAttribute("aria-invalid", text ? "true" : "false");
+      };
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        void (async () => {
+          const code = input.value.replace(/\s+/g, "");
+          if (!/^[0-9]+$/.test(code) || digits && code.length !== digits) {
+            showError(digits ? `Enter the ${digits}-digit code from the message.` : "Enter the code from the message, digits only.");
+            input.focus();
+            return;
+          }
+          showError("");
+          busy(true);
+          let res;
+          try {
+            res = await this.#client.complete(a.id, ap.id, { code });
+          } catch (e) {
+            if (ctrl.signal.aborted || this.#settled) return;
+            busy(false);
+            const ecode = e instanceof WetsignError ? e.code : "";
+            if (ecode === "denied" || ecode === "not_pending") return this.#onRefusal(e);
+            showError(ecode === "attempt_rejected" ? CODE_REJECTED : refusalText(e));
+            input.select();
+            input.focus();
+            return;
+          }
+          if (ctrl.signal.aborted || this.#settled) return;
+          if (res.state === "approved" && typeof res.retry_token === "string" && res.retry_token) return this.#finish(res.retry_token);
+          if (res.state === "denied") return this.#showFinal({ message: refusalText(new WetsignError("denied", "")), error: new WetsignError("denied", "The approval was refused.") });
+          busy(false);
+          showError(CODE_REJECTED);
+          input.select();
+          input.focus();
+        })();
+      });
+      resend.addEventListener("click", () => {
+        void (async () => {
+          showError("");
+          busy(true);
+          let started;
+          try {
+            started = await this.#client.start(a.id, ap.id);
+          } catch (e) {
+            if (ctrl.signal.aborted || this.#settled) return;
+            busy(false);
+            const ecode = e instanceof WetsignError ? e.code : "";
+            if (ecode === "denied" || ecode === "not_pending") return this.#onRefusal(e);
+            showError(ecode === "rate_limited" && e instanceof WetsignError && e.detail ? e.detail : refusalText(e));
+            return;
+          }
+          if (ctrl.signal.aborted || this.#settled) return;
+          this.#code(a, ap, started.client, ctrl, "A new code was sent. The earlier code no longer works.");
+        })();
+      });
+      this.#showWaiting(...parts, form);
+      this.#setStatus(note);
+      input.focus();
+    }
     async #outOfBand(a, ap, client, ctrl) {
       const c = client || {};
       const parts = [h("p", {}, typeof c.message === "string" && c.message ? c.message : `Approve with ${ap.label || ap.kind} to continue.`)];
       if (typeof c.code === "string" && c.code) parts.push(h("p", {}, "Code: ", h("strong", {}, c.code)));
+      if (typeof c.qr_svg === "string" && SVG_START.test(c.qr_svg)) {
+        const img = h("img", { class: "qr", alt: "QR code to approve this action", width: "220", height: "220" });
+        img.src = "data:image/svg+xml;base64," + utf8ToB64(c.qr_svg);
+        parts.push(img);
+      }
+      if (typeof c.reference === "string" && c.reference) parts.push(h("p", {}, "Reference: ", h("strong", {}, c.reference)));
       parts.push(h("p", { class: "muted" }, "Waiting for your approval…"));
       this.#showWaiting(...parts);
       await this.#poll(a, ctrl, "The approval was refused. Nothing was done.");
@@ -917,7 +1041,8 @@ li button { width: 100%; }
       this.setAttribute("aria-busy", "true");
       if (button) button.disabled = true;
       try {
-        const submitter = ev.submitter instanceof HTMLElement ? ev.submitter : null;
+        const s = ev.submitter;
+        const submitter = (s instanceof HTMLButtonElement || s instanceof HTMLInputElement) && s.form === form ? s : null;
         const method = (submitter?.getAttribute("formmethod") || form.getAttribute("method") || "get").toUpperCase();
         const url = new URL(submitter?.getAttribute("formaction") || form.getAttribute("action") || location.href, location.href);
         const list = entries(form, submitter);

@@ -30,9 +30,9 @@ const (
 	acrKey   = "urn:test:loa:key"
 )
 
-// fakeIdP is an in-process OpenID provider: discovery, keys, authorize, PAR and token endpoints. It mints ID
+// fakeIDP is an in-process OpenID provider: discovery, keys, authorize, PAR and token endpoints. It mints ID
 // tokens whose claims a test can change.
-type fakeIdP struct {
+type fakeIDP struct {
 	t       *testing.T
 	srv     *httptest.Server
 	key     *rsa.PrivateKey
@@ -51,7 +51,7 @@ type fakeIdP struct {
 	mint         func(req url.Values, claims map[string]any)
 }
 
-func newIdP(t *testing.T) *fakeIdP {
+func newIDP(t *testing.T) *fakeIDP {
 	t.Helper()
 	k1, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -61,7 +61,7 @@ func newIdP(t *testing.T) *fakeIdP {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeIdP{t: t, key: k1, other: k2, codes: map[string]url.Values{}, pushed: map[string]url.Values{}, advertisePAR: true, user: "alice"}
+	f := &fakeIDP{t: t, key: k1, other: k2, codes: map[string]url.Values{}, pushed: map[string]url.Values{}, advertisePAR: true, user: "alice"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", f.discovery)
 	mux.HandleFunc("GET /jwks", f.jwks)
@@ -73,7 +73,7 @@ func newIdP(t *testing.T) *fakeIdP {
 	return f
 }
 
-func (f *fakeIdP) discovery(w http.ResponseWriter, _ *http.Request) {
+func (f *fakeIDP) discovery(w http.ResponseWriter, _ *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	d := map[string]any{
@@ -87,7 +87,7 @@ func (f *fakeIdP) discovery(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(d)
 }
 
-func (f *fakeIdP) jwks(w http.ResponseWriter, _ *http.Request) {
+func (f *fakeIDP) jwks(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &f.key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
 }
 
@@ -96,7 +96,7 @@ func clientAuth(r *http.Request) bool {
 	return ok && u == clientID && p == secret
 }
 
-func (f *fakeIdP) par(w http.ResponseWriter, r *http.Request) {
+func (f *fakeIDP) par(w http.ResponseWriter, r *http.Request) {
 	if !clientAuth(r) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -118,7 +118,7 @@ func rnd() string {
 	return b64.EncodeToString(b)
 }
 
-func (f *fakeIdP) authorize(w http.ResponseWriter, r *http.Request) {
+func (f *fakeIDP) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -149,7 +149,7 @@ func (f *fakeIdP) authorize(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, cb.String(), http.StatusFound)
 }
 
-func (f *fakeIdP) token(w http.ResponseWriter, r *http.Request) {
+func (f *fakeIDP) token(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.tokenStatus != 0 {
@@ -200,18 +200,18 @@ func (f *fakeIdP) token(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-" + rnd(), "token_type": "Bearer", "expires_in": 300, "id_token": idt})
 }
 
-func (f *fakeIdP) lastAuthRequest() url.Values {
+func (f *fakeIDP) lastAuthRequest() url.Values {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.authReq[len(f.authReq)-1]
 }
 
-func (f *fakeIdP) set(fn func(f *fakeIdP)) { f.mu.Lock(); fn(f); f.mu.Unlock() }
+func (f *fakeIDP) set(fn func(f *fakeIDP)) { f.mu.Lock(); fn(f); f.mu.Unlock() }
 
 // world is a gate with OIDC approvers in front of two routes.
 type world struct {
 	t      *testing.T
-	idp    *fakeIdP
+	idp    *fakeIDP
 	g      *gate.Gate
 	srv    http.Handler
 	events *syncBuffer
@@ -224,18 +224,22 @@ type syncBuffer struct {
 	b  bytes.Buffer
 }
 
-func (s *syncBuffer) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
-func (s *syncBuffer) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
-func baseConfig(idp *fakeIdP) Config {
+func baseConfig(idp *fakeIDP) Config {
 	return Config{Issuer: idp.srv.URL, ClientID: clientID, ClientSecret: secret, RedirectOrigin: origin,
 		ACRValues: []string{acrKey}, Pinned: true}
 }
 
-func newWorld(t *testing.T, idp *fakeIdP, cfgs ...Config) *world {
+func newWorld(t *testing.T, idp *fakeIDP, cfgs ...Config) *world {
 	t.Helper()
 	if idp == nil {
-		idp = newIdP(t)
+		idp = newIDP(t)
 	}
 	if len(cfgs) == 0 {
 		cfgs = []Config{baseConfig(idp)}
@@ -265,10 +269,10 @@ func newWorld(t *testing.T, idp *fakeIdP, cfgs ...Config) *world {
 	w.g = g
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
-	sum := func(r *http.Request, body []byte) (gate.Summary, error) {
+	sum := func(_ *http.Request, body []byte) (gate.Summary, error) {
 		return gate.Summary{Verb: "Submit filing " + string(body), Risk: "submit"}, nil
 	}
-	h := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		w.mu.Lock()
 		w.ran++
 		w.mu.Unlock()
@@ -432,7 +436,7 @@ func TestHappyPathWithPAR(t *testing.T) {
 }
 
 func TestHappyPathWithoutPAR(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	idp.advertisePAR = false
 	w := newWorld(t, idp)
 	c := w.challenge("/t1", "alice")
@@ -447,7 +451,7 @@ func TestHappyPathWithoutPAR(t *testing.T) {
 		t.Fatal("PAR used although not advertised")
 	}
 	// PAR off ignores an advertised endpoint.
-	idp2 := newIdP(t)
+	idp2 := newIDP(t)
 	cfg := baseConfig(idp2)
 	cfg.UsePAR = "off"
 	w2 := newWorld(t, idp2, cfg)
@@ -457,7 +461,7 @@ func TestHappyPathWithoutPAR(t *testing.T) {
 }
 
 func TestPublicClientUsesPKCEAndNoSecret(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	cfg := baseConfig(idp)
 	cfg.ClientSecret = ""
 	cfg.UsePAR = "off"
@@ -476,7 +480,7 @@ func TestRejections(t *testing.T) {
 	cases := []struct {
 		name   string
 		mint   func(req url.Values, c map[string]any)
-		setup  func(f *fakeIdP)
+		setup  func(f *fakeIDP)
 		reason string
 	}{
 		{"wrong nonce", func(_ url.Values, c map[string]any) { c["nonce"] = b64.EncodeToString(make([]byte, 32)) }, nil, "not this approval's challenge"},
@@ -493,12 +497,12 @@ func TestRejections(t *testing.T) {
 		{"wrong iss", func(_ url.Values, c map[string]any) { c["iss"] = "https://evil.example" }, nil, "different provider"},
 		{"expired", func(_ url.Values, c map[string]any) { c["exp"] = time.Now().Add(-time.Minute).Unix() }, nil, "expired"},
 		{"different subject", func(_ url.Values, c map[string]any) { c["sub"] = "bob" }, nil, "different subject"},
-		{"bad signature", nil, func(f *fakeIdP) { f.badSignature = true }, "signature"},
-		{"token endpoint 500", nil, func(f *fakeIdP) { f.tokenStatus = 500 }, "HTTP 500"},
+		{"bad signature", nil, func(f *fakeIDP) { f.badSignature = true }, "signature"},
+		{"token endpoint 500", nil, func(f *fakeIDP) { f.tokenStatus = 500 }, "HTTP 500"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			idp := newIdP(t)
+			idp := newIDP(t)
 			idp.mint = tc.mint
 			if tc.setup != nil {
 				tc.setup(idp)
@@ -520,7 +524,7 @@ func TestRejections(t *testing.T) {
 }
 
 func TestNonceOfAnotherApproval(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	w := newWorld(t, idp)
 	a := w.challenge("/t2", "alice")
 	b := w.challenge("/t2", "alice")
@@ -528,7 +532,7 @@ func TestNonceOfAnotherApproval(t *testing.T) {
 	ub := w.start(b, "alice", "oidc")
 	w.authorize(ua) // records a's request
 	aNonce := idp.lastAuthRequest().Get("nonce")
-	idp.set(func(f *fakeIdP) { f.mint = func(_ url.Values, c map[string]any) { c["nonce"] = aNonce } })
+	idp.set(func(f *fakeIDP) { f.mint = func(_ url.Values, c map[string]any) { c["nonce"] = aNonce } })
 	if cb := w.callback(w.authorize(ub)); cb.Code == 200 {
 		t.Fatal("b approved with a's nonce")
 	}
@@ -552,8 +556,9 @@ func TestWrongStateAndReplay(t *testing.T) {
 	if cb := w.callback(&forged); cb.Code == 200 {
 		t.Fatal("forged state accepted")
 	}
-	if !strings.Contains(w.rejections(), "state does not belong") {
-		t.Fatalf("reason: %s", w.rejections())
+	// It is dropped at the callback and does not spend one of the approval's attempts.
+	if r := w.rejections(); r != "" {
+		t.Fatalf("a forged callback was counted as an attempt: %s", r)
 	}
 	// A state without an approval ID, and one for an approval that was never started.
 	for _, s := range []string{"nodot", "unknown.x"} {
@@ -594,7 +599,7 @@ func TestWrongStateAndReplay(t *testing.T) {
 }
 
 func TestAccessDeniedCallback(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	idp.denyLogin = true
 	w := newWorld(t, idp)
 	c := w.challenge("/t1", "alice")
@@ -610,7 +615,7 @@ func TestAccessDeniedCallback(t *testing.T) {
 }
 
 func TestPARRequiredButNotAdvertised(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	idp.advertisePAR = false
 	cfg := baseConfig(idp)
 	cfg.UsePAR = "required"
@@ -623,14 +628,14 @@ func TestPARRequiredButNotAdvertised(t *testing.T) {
 }
 
 func TestAMRAndSubjectMap(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	cfg := baseConfig(idp)
 	cfg.AcceptAMR = []string{"swk"}
 	w := newWorld(t, idp, cfg)
 	if cb := w.approveFlow(w.challenge("/t1", "alice"), "oidc"); cb.Code == 200 || !strings.Contains(w.rejections(), "amr") {
 		t.Fatalf("amr without an accepted method: %d %s", cb.Code, w.rejections())
 	}
-	idp2 := newIdP(t)
+	idp2 := newIDP(t)
 	idp2.user = "uid-42"
 	idp2.mint = func(_ url.Values, c map[string]any) { c["preferred_username"] = "alice" }
 	cfg2 := baseConfig(idp2)
@@ -642,7 +647,7 @@ func TestAMRAndSubjectMap(t *testing.T) {
 }
 
 func TestACRSClaim(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	idp.mint = func(_ url.Values, c map[string]any) { delete(c, "acr"); c["acrs"] = []string{"c9", "c1"} }
 	cfg := baseConfig(idp)
 	cfg.ACRClaim, cfg.ACRValues = "acrs", []string{"c1"}
@@ -650,18 +655,18 @@ func TestACRSClaim(t *testing.T) {
 	if cb := w.approveFlow(w.challenge("/t2", "alice"), "oidc"); cb.Code != 200 {
 		t.Fatalf("acrs: %s", w.rejections())
 	}
-	idp.set(func(f *fakeIdP) { f.mint = func(_ url.Values, c map[string]any) { c["acrs"] = []string{"c2"} } })
+	idp.set(func(f *fakeIDP) { f.mint = func(_ url.Values, c map[string]any) { c["acrs"] = []string{"c2"} } })
 	if cb := w.approveFlow(w.challenge("/t2", "alice"), "oidc"); cb.Code == 200 {
 		t.Fatal("acrs without the configured context accepted")
 	}
-	idp.set(func(f *fakeIdP) { f.mint = func(_ url.Values, c map[string]any) { c["acrs"] = "c1" } })
+	idp.set(func(f *fakeIDP) { f.mint = func(_ url.Values, c map[string]any) { c["acrs"] = "c1" } })
 	if cb := w.approveFlow(w.challenge("/t2", "alice"), "oidc"); cb.Code == 200 {
 		t.Fatal("acrs as a string accepted")
 	}
 }
 
 func TestTierIsFixedInCode(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	mk := func(pinned bool, acr []string) gate.Grade {
 		cfg := baseConfig(idp)
 		cfg.Pinned, cfg.ACRValues = pinned, acr
@@ -688,7 +693,7 @@ func TestTierIsFixedInCode(t *testing.T) {
 }
 
 func TestUnpinnedCannotSatisfyTier2(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	weak := baseConfig(idp)
 	weak.ID, weak.Pinned = "weak", false
 	// Only the unpinned adapter: a tier-2 action has no approver and is refused.
@@ -716,7 +721,7 @@ func TestUnpinnedCannotSatisfyTier2(t *testing.T) {
 }
 
 func TestConfigValidation(t *testing.T) {
-	idp := newIdP(t)
+	idp := newIDP(t)
 	bad := []func(c *Config){
 		func(c *Config) { c.ClientID = "" },
 		func(c *Config) { c.Issuer = "http://idp.example" },

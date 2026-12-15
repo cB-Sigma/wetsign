@@ -60,7 +60,7 @@ func TestJSONSummaryIsStrict(t *testing.T) {
 	mux := http.NewServeMux()
 	var got string
 	var gotErr error
-	mux.HandleFunc("POST /filings/{id}/submit", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /filings/{id}/submit", func(_ http.ResponseWriter, r *http.Request) {
 		body := r.Header.Get("X-Body")
 		s, err := c.Summarize(r, []byte(body))
 		got, gotErr = s.Verb+"|"+strings.Join([]string{s.Fields[0].Value, s.Fields[1].Value}, "|"), err
@@ -109,5 +109,58 @@ func TestCompileRejectsBadTemplates(t *testing.T) {
 		if _, err := Compile(tpl); err == nil {
 			t.Errorf("%+v compiled", tpl)
 		}
+	}
+}
+
+// Requests that two parsers could read differently, or whose values are not one plain value, are refused.
+func TestParserDisagreementsAreRefused(t *testing.T) {
+	js, err := Compile(Template{Verb: "Pay {{.json.amount}} to {{.json.payee}}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form, _ := Compile(Template{Verb: "Pay {{.form.amount}} to {{.form.payee}}"})
+	query, _ := Compile(Template{Verb: "Pay {{.query.amount}} to {{.query.payee}}"})
+	fixed, _ := Compile(Template{Verb: "Delete account permanently"})
+	open, _ := Compile(Template{Verb: "Delete account permanently", AllowUnshownBody: true})
+	cases := []struct {
+		name       string
+		c          *Compiled
+		target, ct string
+		body       string
+	}{
+		{"JSON keys differing in case", js, "/pay", "application/json", `{"amount":5,"payee":"Acme","Amount":5000,"PAYEE":"Mallory"}`},
+		{"charset other than utf-8", js, "/pay", "application/json; charset=utf-7", `{"amount":5,"payee":"Acme"}`},
+		{"unknown media type parameter", js, "/pay", "application/json; profile=x", `{"amount":5,"payee":"Acme"}`},
+		{"form charset", form, "/pay", "application/x-www-form-urlencoded; charset=ibm037", "amount=5&payee=Acme"},
+		{"query and form carry the same name", form, "/pay?amount=5000", "application/x-www-form-urlencoded", "amount=5&payee=Acme"},
+		{"query and JSON carry the same name", js, "/pay?Amount=5000", "application/json", `{"amount":5,"payee":"Acme"}`},
+		{"body on a route that shows only the query", query, "/pay?amount=5&payee=Acme", "application/x-www-form-urlencoded", "amount=5000&payee=Mallory"},
+		{"body on a route that shows nothing", fixed, "/account", "application/json", `{"account":"other"}`},
+		{"array value", js, "/pay", "application/json", `{"amount":[5000],"payee":"Acme"}`},
+		{"boolean value", js, "/pay", "application/json", `{"amount":true,"payee":"Acme"}`},
+		{"exponent number", js, "/pay", "application/json", `{"amount":5e3,"payee":"Acme"}`},
+		{"leading zero is not JSON", js, "/pay", "application/json", `{"amount":05,"payee":"Acme"}`},
+		{"form names folded by PHP", form, "/pay", "application/x-www-form-urlencoded", "amount=5&payee=Acme&amount.inr=5000"},
+		{"bracketed form name", form, "/pay", "application/x-www-form-urlencoded", "amount=5&payee=Acme&amount[]=5000"},
+		{"form names differing in case", form, "/pay", "application/x-www-form-urlencoded", "amount=5&payee=Acme&Amount=5000"},
+	}
+	for _, c := range cases {
+		r, b := req("POST", c.target, c.ct, c.body)
+		if s, err := c.c.Summarize(r, b); err == nil {
+			t.Errorf("%s: summarised as %q", c.name, s.Verb)
+		}
+	}
+	// What must still work.
+	r, b := req("POST", "/pay", "application/json; charset=UTF-8", `{"amount":5000.50,"payee":"Acme","note":["a"],"ok":true}`)
+	if s, err := js.Summarize(r, b); err != nil || s.Verb != "Pay 5000.50 to Acme" {
+		t.Fatalf("%q %v", s.Verb, err)
+	}
+	r, b = req("DELETE", "/account", "", "")
+	if _, err := fixed.Summarize(r, b); err != nil {
+		t.Fatal(err)
+	}
+	r, b = req("POST", "/account", "application/json", `{"x":1}`)
+	if _, err := open.Summarize(r, b); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -208,16 +208,16 @@ func (s *Store) one(ctx context.Context, op, q, key string) ([]byte, error) {
 	return v, nil
 }
 
-func (s *Store) Swap(ctx context.Context, key string, old, new []byte) error {
+func (s *Store) Swap(ctx context.Context, key string, expected, replacement []byte) error {
 	ctx, cancel := s.t.ctx(ctx)
 	defer cancel()
-	if old == nil {
-		old = []byte{}
+	if expected == nil {
+		expected = []byte{}
 	}
-	if new == nil {
-		new = []byte{}
+	if replacement == nil {
+		replacement = []byte{}
 	}
-	tag, err := s.t.pool.Exec(ctx, s.qSwap, key, old, new)
+	tag, err := s.t.pool.Exec(ctx, s.qSwap, key, expected, replacement)
 	if err != nil {
 		return outage("swap", err)
 	}

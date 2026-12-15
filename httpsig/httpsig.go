@@ -316,9 +316,10 @@ func splitTop(s string) []string {
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; {
 		case inQuote:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == '"' {
+			case '"':
 				inQuote = false
 			}
 		case inBytes:
@@ -375,11 +376,11 @@ func parseParams(s string) (v *Verified, alg string, expires time.Time, err erro
 		var val string
 		isString := strings.HasPrefix(rest, `"`)
 		if isString {
-			close := strings.IndexByte(rest[1:], '"')
-			if close < 0 || strings.ContainsRune(rest[1:1+close], '\\') {
+			endQuote := strings.IndexByte(rest[1:], '"')
+			if endQuote < 0 || strings.ContainsRune(rest[1:1+endQuote], '\\') {
 				return nil, "", expires, bad
 			}
-			val, rest = rest[1:1+close], rest[close+2:]
+			val, rest = rest[1:1+endQuote], rest[endQuote+2:]
 		} else {
 			next := strings.IndexByte(rest, ';')
 			if next < 0 {

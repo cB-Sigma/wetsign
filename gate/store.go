@@ -22,9 +22,9 @@ type Store interface {
 	Create(ctx context.Context, key string, value []byte, expires time.Time) error
 	// Get returns the value, or ErrNotFound.
 	Get(ctx context.Context, key string) ([]byte, error)
-	// Swap replaces old by new only if the stored value is exactly old; otherwise ErrConflict (or ErrNotFound).
+	// Swap replaces expected by replacement only if the stored value is exactly expected; otherwise ErrConflict (or ErrNotFound).
 	// The key's expiry is unchanged.
-	Swap(ctx context.Context, key string, old, new []byte) error
+	Swap(ctx context.Context, key string, expected, replacement []byte) error
 	// Take returns the value and deletes it in one step: of any number of concurrent callers, at most one gets the
 	// value and every other gets ErrNotFound. This is the single-use guarantee.
 	Take(ctx context.Context, key string) ([]byte, error)
@@ -102,17 +102,17 @@ func (m *MemoryStore) Get(_ context.Context, key string) ([]byte, error) {
 	return bytes.Clone(e.value), nil
 }
 
-func (m *MemoryStore) Swap(_ context.Context, key string, old, new []byte) error {
+func (m *MemoryStore) Swap(_ context.Context, key string, expected, replacement []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	e, ok := m.live(key)
 	if !ok {
 		return ErrNotFound
 	}
-	if !bytes.Equal(e.value, old) {
+	if !bytes.Equal(e.value, expected) {
 		return ErrConflict
 	}
-	m.items[key] = memEntry{value: bytes.Clone(new), expires: e.expires}
+	m.items[key] = memEntry{value: bytes.Clone(replacement), expires: e.expires}
 	return nil
 }
 

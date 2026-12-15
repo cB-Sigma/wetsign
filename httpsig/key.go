@@ -37,7 +37,7 @@ func LoadKey(path string) (*Key, error) {
 	if st.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("signing key %s must be readable by its owner only", path)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator-configured signing key file, not request input
 	if err != nil {
 		return nil, err
 	}

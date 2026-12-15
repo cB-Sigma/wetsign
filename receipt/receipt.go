@@ -52,8 +52,15 @@ type Action struct {
 	ContentDigest   string          `json:"content_digest"` // RFC 9530 form: sha-256=:base64:
 	ContentLength   int64           `json:"content_length"`
 	Summary         json.RawMessage `json:"summary"`
-	Digest          string          `json:"digest"`     // base64url of the action digest
-	DigestAlg       string          `json:"digest_alg"` // wetsign-action-v1
+	Headers         []Header        `json:"headers,omitempty"` // the request headers the route binds
+	Digest          string          `json:"digest"`            // base64url of the action digest
+	DigestAlg       string          `json:"digest_alg"`        // wetsign-action-v1
+}
+
+// Header is one bound request header: lower-case name, values joined by ", ".
+type Header struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 type Challenge struct {
@@ -192,12 +199,13 @@ func verifySig(k JWK, input, sig []byte) error {
 		if err1 != nil || err2 != nil || len(x) != 32 || len(y) != 32 || len(sig) != 64 {
 			return errors.New("receipt: bad P-256 key or signature")
 		}
-		pub := ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-		if !pub.Curve.IsOnCurve(pub.X, pub.Y) {
+		// ParseUncompressedPublicKey refuses a point that is not on the curve (or a coordinate out of range).
+		pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), append(append([]byte{4}, x...), y...))
+		if err != nil {
 			return errors.New("receipt: bad P-256 key")
 		}
 		d := sha256.Sum256(input)
-		if !ecdsa.Verify(&pub, d[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
+		if !ecdsa.Verify(pub, d[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 			return errors.New("receipt: signature does not verify")
 		}
 		return nil
@@ -230,7 +238,7 @@ func LoadLocalKey(path string) (*LocalKey, error) {
 	if st.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("receipt key %s must be readable by its owner only", path)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator-configured receipt key file, not request input
 	if err != nil {
 		return nil, err
 	}

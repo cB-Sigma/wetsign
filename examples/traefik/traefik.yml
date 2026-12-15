@@ -1,0 +1,11 @@
+# Traefik static configuration. The test passes the same two settings as command-line flags
+# (--entryPoints.web.address, --providers.file.filename).
+entryPoints:
+  web:
+    address: ":8000"
+    # Not set here, and not tested with: forwardedHeaders.insecure or forwardedHeaders.trustedIPs. Leave them off
+    # unless a load balancer you control sits in front of Traefik.
+
+providers:
+  file:
+    filename: /etc/traefik/dynamic.yml

@@ -50,9 +50,9 @@ func rupees(n int64) string {
 }
 
 // plainText accepts short, printable, single-line text.
-func plainText(s string, max int) (string, bool) {
+func plainText(s string, limit int) (string, bool) {
 	s = strings.TrimSpace(s)
-	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {
+	if s == "" || !utf8.ValidString(s) || utf8.RuneCountInString(s) > limit {
 		return "", false
 	}
 	for _, r := range s {

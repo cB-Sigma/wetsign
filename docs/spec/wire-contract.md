@@ -71,6 +71,7 @@ Any difference between the retried request and the stored action voids the appro
 | `body_length` | The number of body bytes. |
 | `subject` | The subject the session belongs to. |
 | `summary` | What the human is shown (section 4.4). |
+| `headers` | The request headers the route binds, in the route's order: lower-case name, values joined by `, `. A header that decides what the handler acts on (an account, a tenant) MUST be bound; headers that are not bound come from the retry and are not part of what was approved. |
 
 The gate MUST hash the raw bytes it received and MUST NOT hash a re-serialisation of them. If it canonicalised
 JSON before hashing and forwarded the original, duplicate keys or a tolerant parser could make what was approved
@@ -92,6 +93,8 @@ action_digest = SHA-256(
  || LP(summary.verb) || LP(summary.risk) || LP(summary.site)
  || V(number of summary fields)
  || for each field in order: LP(label) || LP(value)
+ || V(number of bound headers)
+ || for each bound header in order: LP(name) || LP(value)
 )
 ```
 
@@ -126,9 +129,20 @@ Before storing, the gate MUST remove control and format characters (Unicode cate
 including bidirectional overrides and zero-width characters, and collapse whitespace. Whoever displays a summary
 MUST render it as plain text and never as markup.
 
-Where the gate builds a summary by parsing the body, the parse MUST be strict: a body with duplicate member or
-parameter names, or one that does not have the expected shape, is refused. Two parsers may read such a body
-differently, and then the human would approve one thing and the application would do another.
+Where the gate builds a summary by parsing the request, the parse MUST be strict, because two parsers may read
+the same bytes differently, and then the human would approve one thing and the application would do another.
+The gate MUST refuse:
+
+- a `Content-Type` with any parameter other than `charset=utf-8`;
+- member or parameter names that are equal, or equal without regard to case;
+- parameter names with characters outside `A-Z a-z 0-9 _ -`;
+- a name that appears both in the query and at the top level of the body;
+- a body on a route whose summary shows nothing from the body, unless the route says such a body is allowed;
+- a value that is not one plain value where the summary prints it: an array, an object, a boolean, null, or a
+  number that is not a plain decimal.
+
+Even so, a summary shows only what its template names. Parameters it does not name are bound by the digest but
+not shown; a route's summary SHOULD name every parameter that changes what the action does.
 
 ## 5. The exchange
 
@@ -246,6 +260,8 @@ Every other refusal is a problem response with `type` `urn:wetsign:problem:refus
 | `invalid_approval` | Unknown, used, expired or mismatched retry token. |
 | `action_changed` | The retried request differs from the approved action. |
 | `policy_denied`, `policy_unavailable` | Policy said no, or did not answer. |
+| `not_a_phone`, `bad_mode`, `fresh_sign_in_required`, `enrolment_failed` | Built-in approver: wrong place or time for this step. |
+| `upstream_unavailable` | In `proxy` mode the application did not answer. The approval is consumed; the application's state is unknown. |
 | `rate_limited`, `too_large`, `unreadable_action`, `ambiguous_path`, `bad_origin`, `misconfigured`, `unavailable` | As named. |
 
 A gate fails closed: a failure of its store, its key, its audit sink, its policy engine or an approver is a
@@ -287,6 +303,11 @@ Rules a conforming gate MUST enforce:
 | `phone` | `{"url", "qr_svg", "expires_at"}` | The page shows the QR code and polls `GET`. The phone opens the URL, fetches the stored action from the gate, shows it, and is its own WebAuthn client. |
 | `oidc` | `{"url"}` | The page opens the URL and polls `GET`. |
 | `duo`, `http` | optionally `{"message", "code"}` | The page shows them and polls `GET`. |
+| `otp` | `{"message", "input": "code", "digits", "ref"}` | The page collects the code and posts `{"code": "..."}` to `complete`. |
+| `upi` | `{"message", "qr_svg", "reference"}` | The page shows the QR code and polls `GET`. |
+
+A page that meets a `client` with `"input": "code"` collects a code; one with `qr_svg` shows it as an image and
+polls. A page MUST NOT insert `qr_svg` or any other server text as markup.
 
 The reference implementation's built-in approver, and what it claims:
 
@@ -350,14 +371,16 @@ deny. So the first attempt is always refused and the browser sends the request a
 | `authorizer` | is consulted by a proxy that shows it the body | The gate compares digests; the proxy forwards the bytes itself. The guarantee rests on the proxy sending the authorizer the same bytes it forwards. |
 
 Authorizer mode is only possible where the hook shows the authorizer the request body (Envoy `ext_authz` with
-`with_request_body`, Traefik ForwardAuth with `forwardBody`). The authorizer MUST refuse a body it was shown
+`with_request_body`; Traefik ForwardAuth with `forwardBody`, which exists from Traefik 3.3). The authorizer MUST refuse a body it was shown
 only in part. Hooks that do not send the body cannot be used; such proxies route gated paths to a gate in
 `proxy` mode.
 
 In `proxy` and `authorizer` mode the gate matches requests to routes, and a path that the gate and the
 application could read differently is a bypass. A gate MUST refuse, not pass on, a request whose path contains
 encoded slashes, backslashes or dots, dot segments, empty segments or path parameters, and a request whose path
-is a case or trailing-slash variant of a gated path.
+is a case, trailing-slash or format-suffix variant of a gated path, and a request whose method is not in upper
+case. It MUST remove method- and URL-override headers (`X-HTTP-Method-Override`, `X-Original-URL` and their
+kin, under any spelling including underscores) from everything it passes on.
 
 A body with a random part, such as `multipart/form-data` with a fresh boundary, cannot be re-sent byte for byte.
 Such requests work in `middleware` and `proxy` mode only if the page re-sends the same bytes; otherwise they are
@@ -372,9 +395,9 @@ signed.
 
 | Hop | `tag` | Covered components |
 |---|---|---|
-| Gate to application (`proxy` mode) | `wetsign-release` | `@method`, `@authority`, `@path`, `@query`, `content-digest`, `wetsign-receipt`, and `content-type` when present. `nonce` is the receipt ID. |
+| Gate to application (`proxy` mode) | `wetsign-release` | `@method`, `@authority`, `@path`, `@query`, `content-digest`, `wetsign-receipt`, and `content-type`, `content-encoding` and each bound header when present. `nonce` is the receipt ID. |
 | Gate to a bring-your-own approver | `wetsign-approver` | `@method`, `@authority`, `@path`, `@query`, and `content-digest`, `content-type` when there is a body. |
-| Audit webhook | `wetsign-audit` | `@method`, `@authority`, `@path`, `content-digest`, `content-type`. |
+| Audit webhook | `wetsign-audit` | `@method`, `@authority`, `@path`, `content-digest`, `content-type`, `wetsign-event`, `wetsign-delivery`. |
 
 The released request carries the receipt in the `Wetsign-Receipt` header. An application that verifies the
 signature, verifies the receipt, and checks that the receipt describes the request in front of it (method, path,
@@ -382,7 +405,9 @@ query, body digest) refuses anything that went around the gate. Without that che
 reachable through the gate" is a promise made by the network.
 
 A gate MUST remove `Wetsign-Receipt`, `Wetsign-Approval`, `Signature`, `Signature-Input` and `Content-Digest`
-from every client request it passes on.
+from every client request it passes on. In `authorizer` mode the gate forwards nothing itself, so the proxy MUST
+be configured to remove `Wetsign-Receipt` from client requests and `Wetsign-Approval` from what it forwards;
+tested proxies do neither by default.
 
 ## 10. Bring-your-own approver
 

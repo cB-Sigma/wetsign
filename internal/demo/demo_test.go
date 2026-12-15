@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cB-Sigma/wetsign/audit"
 	"github.com/cB-Sigma/wetsign/gate"
@@ -252,6 +254,66 @@ func TestSignInAndPages(t *testing.T) {
 	b.login("alice")
 	if r := b.do("POST", "/logout", "", nil); r.code != http.StatusSeeOther || b.cookies[cookieName] != nil {
 		t.Fatalf("logout: %d", r.code)
+	}
+}
+
+// After sign-in the portal returns to "next" only when it is a path on this site; anything a browser could read as
+// another site (a scheme, "//host", "/\\host", or a tab or newline that a browser strips to make "//host") goes to "/".
+func TestSignInRedirectStaysOnSite(t *testing.T) {
+	cases := map[string]string{
+		"/security":             "/security",
+		"/security?tab=keys":    "/security?tab=keys",
+		"":                      "/",
+		"security":              "/",
+		"evil.example":          "/",
+		"https://evil.example/": "/",
+		"javascript:alert(1)":   "/",
+		"//evil.example":        "/",
+		"///evil.example":       "/",
+		"/\\evil.example":       "/",
+		"\\\\evil.example":      "/",
+		"/a\\b":                 "/",
+		"/\t/evil.example":      "/",
+		"/\n/evil.example":      "/",
+		"/\r/evil.example":      "/",
+		"/\x00/evil.example":    "/",
+		"/\x7f/evil.example":    "/",
+		" //evil.example":       "/",
+	}
+	for next, want := range cases {
+		if got := localPath(next); got != want {
+			t.Errorf("localPath(%q) = %q, want %q", next, got, want)
+		}
+	}
+	s, _ := newServer(t, nil)
+	for next, want := range cases {
+		b := newBrowser(t, s)
+		r := b.do("POST", "/login", form, []byte(url.Values{"username": {"alice"}, "next": {next}}.Encode()))
+		if r.code != http.StatusSeeOther || r.header.Get("Location") != want {
+			t.Errorf("sign-in with next=%q: %d, Location %q, want %q", next, r.code, r.header.Get("Location"), want)
+		}
+		page := b.do("GET", "/login?"+url.Values{"next": {next}}.Encode(), "", nil)
+		if want == "/" && next != "" && strings.Contains(string(page.body), "evil.example") {
+			t.Errorf("login page carries next=%q into its form", next)
+		}
+	}
+}
+
+// The session cookie is HttpOnly and SameSite=Lax always, and Secure whenever the portal is served over https.
+func TestSessionCookieFlags(t *testing.T) {
+	for o, secure := range map[string]bool{"http://localhost:8080": false, "https://portal.example": true} {
+		s, _ := newServer(t, func(opts *Options) { opts.Origin = o })
+		for name, set := range map[string]func(http.ResponseWriter){
+			"set":   func(w http.ResponseWriter) { s.setSession(w, "alice", time.Now()) },
+			"clear": s.clearSession,
+		} {
+			rec := httptest.NewRecorder()
+			set(rec)
+			cs := rec.Result().Cookies()
+			if len(cs) != 1 || !cs[0].HttpOnly || cs[0].SameSite != http.SameSiteLaxMode || cs[0].Secure != secure {
+				t.Errorf("%s on %s: %+v", name, o, cs)
+			}
+		}
 	}
 }
 

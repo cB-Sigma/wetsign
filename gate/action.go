@@ -51,7 +51,7 @@ var validRisk = map[string]bool{"payment": true, "delete": true, "sign": true, "
 
 // cleanText removes control and formatting characters (so no bidirectional override or zero-width trick can make
 // two different summaries look alike), collapses whitespace and bounds the length in runes.
-func cleanText(s string, max int) string {
+func cleanText(s string, limit int) string {
 	var b strings.Builder
 	space := false
 	n := 0
@@ -66,14 +66,14 @@ func cleanText(s string, max int) string {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r) || unicode.Is(unicode.Cs, r) {
 			continue
 		}
-		if n >= max {
+		if n >= limit {
 			break
 		}
 		if space {
 			b.WriteByte(' ')
 			n++
 			space = false
-			if n >= max {
+			if n >= limit {
 				break
 			}
 		}
@@ -125,10 +125,14 @@ type Action struct {
 	BodyLength      int64   `json:"body_length"`
 	Subject         string  `json:"subject"` // who the session belongs to, from the adopter's identity source
 	Summary         Summary `json:"summary"`
+	// Headers are the request headers the route binds, in the route's order, each with its lower-case name and its
+	// values joined by ", ". A header that selects what the handler acts on (an account, a tenant) belongs here:
+	// headers that are not bound are taken from the retry and are not part of what was approved.
+	Headers []Field `json:"headers,omitempty"`
 }
 
 // newAction builds the canonical action for a request whose body has been read in full.
-func newAction(r *http.Request, body []byte, subject string, summary Summary) (Action, error) {
+func newAction(r *http.Request, body []byte, subject string, summary Summary, bind []string) (Action, error) {
 	sum, err := summary.normalize()
 	if err != nil {
 		return Action{}, err
@@ -145,8 +149,18 @@ func newAction(r *http.Request, body []byte, subject string, summary Summary) (A
 	if len(ct) > maxHeaderLen || len(ce) > maxHeaderLen || len(r.Header.Values("Content-Type")) > 1 || len(r.Header.Values("Content-Encoding")) > 1 {
 		return Action{}, errors.New("wetsign: content headers cannot be bound")
 	}
+	var bound []Field
+	for _, name := range bind {
+		vals := r.Header.Values(name)
+		v := strings.Join(vals, ", ")
+		if len(v) > maxHeaderLen*4 || strings.ContainsAny(v, "\r\n") {
+			return Action{}, errors.New("wetsign: a bound header cannot be bound")
+		}
+		bound = append(bound, Field{Label: strings.ToLower(name), Value: v})
+	}
 	d := sha256.Sum256(body)
 	return Action{
+		Headers:         bound,
 		Method:          strings.ToUpper(r.Method),
 		Host:            host,
 		Path:            path,
@@ -167,13 +181,22 @@ type hasher struct {
 
 func (w hasher) bytes(b []byte) {
 	var n [binary.MaxVarintLen64]byte
-	w.h.Write(n[:binary.PutUvarint(n[:], uint64(len(b)))])
-	w.h.Write(b)
+	_, _ = w.h.Write(n[:binary.PutUvarint(n[:], uint64(len(b)))]) // hash.Hash.Write never returns an error
+	_, _ = w.h.Write(b)
 }
 func (w hasher) str(s string) { w.bytes([]byte(s)) }
 func (w hasher) num(v uint64) {
 	var n [binary.MaxVarintLen64]byte
-	w.h.Write(n[:binary.PutUvarint(n[:], v)])
+	_, _ = w.h.Write(n[:binary.PutUvarint(n[:], v)])
+}
+
+// signed writes v as num would write its two's-complement bit pattern, uint64(v), so every value keeps a distinct
+// encoding. Lengths are never negative; one could only come from a tampered record, and it must still not collide.
+// The bit pattern is taken through a fixed-size encoding rather than a conversion, so no value can be misread.
+func (w hasher) signed(v int64) {
+	var b [8]byte
+	_, _ = binary.Encode(b[:], binary.BigEndian, v) // an int64 always fits in 8 bytes
+	w.num(binary.BigEndian.Uint64(b[:]))
 }
 
 // Digest is SHA-256 over the domain label and every field of the action in a fixed order, each length-prefixed.
@@ -190,13 +213,18 @@ func (a Action) Digest() []byte {
 	w.str(a.ContentType)
 	w.str(a.ContentEncoding)
 	w.bytes(a.BodySHA256)
-	w.num(uint64(a.BodyLength))
+	w.signed(a.BodyLength)
 	w.str(a.Subject)
 	w.str(a.Summary.Verb)
 	w.str(a.Summary.Risk)
 	w.str(a.Summary.Site)
 	w.num(uint64(len(a.Summary.Fields)))
 	for _, f := range a.Summary.Fields {
+		w.str(f.Label)
+		w.str(f.Value)
+	}
+	w.num(uint64(len(a.Headers)))
+	for _, f := range a.Headers {
 		w.str(f.Label)
 		w.str(f.Value)
 	}

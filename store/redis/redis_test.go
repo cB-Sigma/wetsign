@@ -82,7 +82,9 @@ func TestFailsClosed(t *testing.T) {
 	s := newStore(t, m.Addr(), Options{Timeout: 300 * time.Millisecond})
 
 	// A key of another type is an error reply, not a missing key.
-	m.Lpush(DefaultKeyPrefix+"list", "x")
+	if _, err := m.Lpush(DefaultKeyPrefix+"list", "x"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Get(ctx, "list"); err == nil || errors.Is(err, gate.ErrNotFound) {
 		t.Fatalf("Get wrong type: %v", err)
 	}

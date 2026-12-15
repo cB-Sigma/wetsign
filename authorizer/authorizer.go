@@ -1,6 +1,10 @@
 // Package authorizer is the external-authorizer deployment mode, for proxies whose authorization hook can show
 // the gate the request body: Envoy ext_authz (HTTP service, with_request_body) and Traefik ForwardAuth
-// (forwardBody).
+// (forwardBody, Traefik 3.3 or later).
+//
+// The proxy, not the gate, forwards the request, so the proxy must be set to remove a client-supplied
+// Wetsign-Receipt and the spent Wetsign-Approval header; neither Envoy nor Traefik does so by default. The
+// examples directory has the settings that were tested.
 //
 // It is the weakest of the three modes and says so in every receipt. The hook is a synchronous allow or deny, so
 // the gate cannot forward its stored copy: on the retry it compares the digest of what the proxy shows it with
@@ -48,6 +52,9 @@ type Authorizer struct {
 func New(cfg Config) (*Authorizer, error) {
 	if cfg.Gate == nil {
 		return nil, errors.New("authorizer: a gate is required")
+	}
+	if cfg.Gate.Mode() != gate.ModeAuthorizer {
+		return nil, errors.New("authorizer: the gate must be built with Mode gate.ModeAuthorizer")
 	}
 	if cfg.Dialect != Envoy && cfg.Dialect != Traefik {
 		return nil, errors.New("authorizer: dialect must be envoy or traefik")
@@ -112,6 +119,10 @@ func (a *Authorizer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	orig, err := a.original(r)
 	if err != nil {
 		refuse(w, http.StatusForbidden, "unreadable_action", err.Error())
+		return
+	}
+	if proxy.BadMethod(orig) || (a.cfg.Dialect == Traefik && r.Header.Get("X-Forwarded-Method") != orig.Method) {
+		refuse(w, http.StatusBadRequest, "ambiguous_path", "the request method must be in upper case")
 		return
 	}
 	if proxy.Unclean(orig) {

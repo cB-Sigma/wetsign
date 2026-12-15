@@ -155,14 +155,13 @@ func setup(t *testing.T, mut func(c *Config, f *fakeService)) (*Approver, *fakeS
 	return a, f
 }
 
-func approve(t *testing.T, a *Approver) (gate.Outcome, error, *gate.Session) {
+func approve(t *testing.T, a *Approver) (gate.Outcome, error) {
 	t.Helper()
 	s := session()
 	if _, err := a.Start(context.Background(), s); err != nil {
 		t.Fatal(err)
 	}
-	out, err := a.Poll(context.Background(), s)
-	return out, err, s
+	return a.Poll(context.Background(), s)
 }
 
 func TestHappyPathAsserted(t *testing.T) {
@@ -198,7 +197,7 @@ func TestHappyPathVerified(t *testing.T) {
 	if a.Info().Max.Binding != gate.Verified {
 		t.Fatal("binding not verified")
 	}
-	out, err, _ := approve(t, a)
+	out, err := approve(t, a)
 	if err != nil || out.Grade.Binding != gate.Verified || !strings.Contains(string(out.Evidence), `"signature"`) {
 		t.Fatalf("poll: %+v %v", out, err)
 	}
@@ -209,7 +208,9 @@ func TestFailures(t *testing.T) {
 		name string
 		mut  func(c *Config, f *fakeService)
 	}{
-		{"different challenge", func(_ *Config, f *fakeService) { f.echo = func(string) string { return b64.EncodeToString(make([]byte, 32)) } }},
+		{"different challenge", func(_ *Config, f *fakeService) {
+			f.echo = func(string) string { return b64.EncodeToString(make([]byte, 32)) }
+		}},
 		{"missing challenge", func(_ *Config, f *fakeService) { f.echo = func(string) string { return "" } }},
 		{"unknown status", func(_ *Config, f *fakeService) { f.status = "approved-ish" }},
 		{"http error", nil},
@@ -248,7 +249,7 @@ func TestFailures(t *testing.T) {
 	}
 	// A different approver passes.
 	a, _ := setup(t, func(c *Config, f *fakeService) { c.RequireDifferentApprover, f.approver = true, "bob" })
-	if out, err, _ := approve(t, a); err != nil || out.Status != gate.StatusApproved || !strings.Contains(string(out.Evidence), `"approver_subject":"bob"`) {
+	if out, err := approve(t, a); err != nil || out.Status != gate.StatusApproved || !strings.Contains(string(out.Evidence), `"approver_subject":"bob"`) {
 		t.Fatalf("different approver: %+v %v", out, err)
 	}
 }
@@ -256,12 +257,12 @@ func TestFailures(t *testing.T) {
 func TestDeniedAndExpired(t *testing.T) {
 	for _, st := range []string{"denied", "expired"} {
 		a, _ := setup(t, func(_ *Config, f *fakeService) { f.status = st })
-		if out, err, _ := approve(t, a); err != nil || out.Status != gate.StatusDenied {
+		if out, err := approve(t, a); err != nil || out.Status != gate.StatusDenied {
 			t.Fatalf("%s: %+v %v", st, out, err)
 		}
 	}
 	a, _ := setup(t, func(_ *Config, f *fakeService) { f.status = "pending" })
-	if out, err, _ := approve(t, a); err != nil || out.Status != gate.StatusPending {
+	if out, err := approve(t, a); err != nil || out.Status != gate.StatusPending {
 		t.Fatalf("pending: %+v %v", out, err)
 	}
 }
@@ -320,16 +321,20 @@ func TestDeclaredCapabilitiesNeverRaise(t *testing.T) {
 	if m := a.Info().Max; m.Tier != 1 || m.Separation != gate.AssuranceNone || m.Display != gate.AssuranceNone {
 		t.Fatalf("max: %+v", m)
 	}
-	if out, err, _ := approve(t, a); err != nil || out.Grade.Tier != 1 {
+	if out, err := approve(t, a); err != nil || out.Grade.Tier != 1 {
 		t.Fatalf("grade: %+v %v", out, err)
 	}
 	// The service declares less than configured: the approval is graded down.
-	a, _ = setup(t, func(_ *Config, f *fakeService) { f.caps = `{"name":"Desk app","shows_action":false,"separate_device":false}` })
-	if out, err, _ := approve(t, a); err != nil || out.Grade.Tier != 1 || out.Grade.Separation != gate.AssuranceNone {
+	a, _ = setup(t, func(_ *Config, f *fakeService) {
+		f.caps = `{"name":"Desk app","shows_action":false,"separate_device":false}`
+	})
+	if out, err := approve(t, a); err != nil || out.Grade.Tier != 1 || out.Grade.Separation != gate.AssuranceNone {
 		t.Fatalf("grade: %+v %v", out, err)
 	}
-	a, _ = setup(t, func(_ *Config, f *fakeService) { f.caps = `{"name":"x","shows_action":true,"separate_device":true,"max_tier":2}` })
-	if out, _, _ := approve(t, a); out.Grade.Tier != 2 {
+	a, _ = setup(t, func(_ *Config, f *fakeService) {
+		f.caps = `{"name":"x","shows_action":true,"separate_device":true,"max_tier":2}`
+	})
+	if out, _ := approve(t, a); out.Grade.Tier != 2 {
 		t.Fatalf("grade: %+v", out.Grade)
 	}
 }
@@ -350,7 +355,9 @@ func TestThroughGate(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	mux.Handle("POST /grant", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay},
-		Summarize: func(*http.Request, []byte) (gate.Summary, error) { return gate.Summary{Verb: "Approve grant", Risk: "submit"}, nil }})(
+		Summarize: func(*http.Request, []byte) (gate.Summary, error) {
+			return gate.Summary{Verb: "Approve grant", Risk: "submit"}, nil
+		}})(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
 	do := func(user, method, path, body string, hdr ...string) (int, map[string]any) {
 		r := httptest.NewRequest(method, "https://portal.test"+path, strings.NewReader(body))

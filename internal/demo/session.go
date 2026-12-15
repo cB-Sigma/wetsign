@@ -38,6 +38,7 @@ func (s *Server) mac(payload string) []byte {
 func (s *Server) setSession(w http.ResponseWriter, subject string, now time.Time) {
 	raw, _ := json.Marshal(session{Subject: subject, SignedIn: now.Unix()})
 	payload := b64.EncodeToString(raw)
+	//nolint:gosec // G124: HttpOnly and SameSite are set; Secure is set whenever the origin is https (s.secure), and left off only for a plain-http demo such as http://localhost
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: payload + "." + b64.EncodeToString(s.mac(payload)), Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.secure, MaxAge: int(sessionTTL.Seconds()),
@@ -45,6 +46,7 @@ func (s *Server) setSession(w http.ResponseWriter, subject string, now time.Time
 }
 
 func (s *Server) clearSession(w http.ResponseWriter) {
+	//nolint:gosec // G124: as in setSession, Secure follows the origin's scheme (s.secure); HttpOnly and SameSite are set
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.secure, MaxAge: -1})
 }
 

@@ -189,6 +189,9 @@ func (g *Gate) max(id string) Grade {
 	return m.capTo(m)
 }
 
+// maxStarts bounds how often approvers may be started for one approval.
+const maxStarts = 6
+
 // state of an approval. Transitions only go forward: pending -> approved -> consumed, or pending -> denied /
 // cancelled. Nothing leaves a terminal state.
 const (
@@ -215,6 +218,7 @@ type approval struct {
 	ExpiresAt    time.Time                  `json:"expires_at"`
 	Started      map[string]json.RawMessage `json:"started,omitempty"` // approver ID -> its private state
 	Attempts     int                        `json:"attempts,omitempty"`
+	Starts       int                        `json:"starts,omitempty"`
 	Approver     string                     `json:"approver,omitempty"`
 	Grade        Grade                      `json:"grade"`
 	Evidence     json.RawMessage            `json:"evidence,omitempty"`
@@ -329,11 +333,47 @@ type Route struct {
 	// Summarize builds the summary from the request and its raw body. It runs on the server for every attempt; a
 	// retry whose summary differs from the stored one is refused.
 	Summarize func(r *http.Request, body []byte) (Summary, error)
+	// BindHeaders names request headers that are part of the action: they are stored, hashed, compared on the
+	// retry and set from the stored copy on release. Name every header the handler reads to decide what it acts on.
+	BindHeaders []string
 }
+
+// validHeaderName accepts an HTTP field name the gate is willing to bind.
+func validHeaderName(n string) bool {
+	if n == "" || len(n) > 64 {
+		return false
+	}
+	for _, c := range n {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func (rt Route) valid() bool {
+	if !rt.Require.Tier.Valid() || rt.Summarize == nil || len(rt.BindHeaders) > 16 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, h := range rt.BindHeaders {
+		l := strings.ToLower(h)
+		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) {
+			return false
+		}
+		seen[l] = true
+	}
+	return true
+}
+
+// Mode returns the deployment mode the gate was built for.
+func (g *Gate) Mode() string { return g.cfg.Mode }
 
 // challenge stores the action and returns the pending approval, or a refusal.
 func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id Identity, body []byte, keepBody bool) (*approval, error) {
-	if !route.Require.Tier.Valid() || route.Summarize == nil {
+	if !route.valid() {
 		return nil, refuse(http.StatusForbidden, "misconfigured", "this route has no valid approval requirement")
 	}
 	sum, err := route.Summarize(r, body)
@@ -343,7 +383,7 @@ func (g *Gate) challenge(ctx context.Context, r *http.Request, route Route, id I
 	if sum.Site == "" {
 		sum.Site = g.cfg.Site
 	}
-	act, err := newAction(r, body, id.Subject, sum)
+	act, err := newAction(r, body, id.Subject, sum, route.BindHeaders)
 	if err != nil {
 		return nil, refuse(http.StatusBadRequest, "unreadable_action", "the request cannot be bound to an approval")
 	}
@@ -417,6 +457,20 @@ func (g *Gate) start(ctx context.Context, a *approval, approverID string) (any, 
 	}
 	if a.State != statePending || !g.now().Before(a.ExpiresAt) {
 		return nil, refuse(http.StatusGone, "not_pending", "this approval is no longer pending")
+	}
+	// Every start may reach a person (a push, a message, a prompt), so starts are bounded per approval and
+	// reserved before the approver is asked.
+	if _, err := g.update(ctx, a.ID, func(cur *approval) error {
+		if cur.State != statePending {
+			return refuse(http.StatusGone, "not_pending", "this approval is no longer pending")
+		}
+		if cur.Starts >= maxStarts {
+			return refuse(http.StatusTooManyRequests, "rate_limited", "this approval has been started too many times; begin again")
+		}
+		cur.Starts++
+		return nil
+	}); err != nil {
+		return nil, storeRefusal(err)
 	}
 	s := g.session(a, approverID)
 	client, err := ap.Start(ctx, s)
@@ -668,7 +722,7 @@ func (g *Gate) redeem(ctx context.Context, token string, r *http.Request, route 
 	case !a.Grade.Satisfies(a.Required) || !a.Grade.Satisfies(route.Require):
 		return deny(a, "invalid_approval", "the approval does not meet the route's tier")
 	}
-	if route.Summarize == nil {
+	if !route.valid() {
 		return deny(a, "misconfigured", "the route cannot describe its action")
 	}
 	sum, err := route.Summarize(r, body)
@@ -678,7 +732,7 @@ func (g *Gate) redeem(ctx context.Context, token string, r *http.Request, route 
 	if sum.Site == "" {
 		sum.Site = g.cfg.Site
 	}
-	act, err := newAction(r, body, id.Subject, sum)
+	act, err := newAction(r, body, id.Subject, sum, route.BindHeaders)
 	if err != nil || !equalBytes(act.Digest(), a.ActionDigest) {
 		return deny(a, "action_changed", "the retried request differs from the approved action")
 	}
@@ -737,13 +791,17 @@ func (g *Gate) receiptFor(a *approval, now time.Time, policyRef string) (receipt
 	if ap := g.approvers[a.Approver]; ap != nil {
 		kind = ap.Info().Kind
 	}
+	var hdrs []receipt.Header
+	for _, h := range a.Action.Headers {
+		hdrs = append(hdrs, receipt.Header{Name: h.Label, Value: h.Value})
+	}
 	return receipt.Receipt{
 		ID: b64.EncodeToString(jti), Issuer: g.cfg.Issuer, IssuedAt: now.Unix(), Subject: a.Action.Subject,
 		Action: receipt.Action{
 			Method: a.Action.Method, Host: a.Action.Host, Path: a.Action.Path, Query: a.Action.Query,
 			ContentType: a.Action.ContentType, ContentEncoding: a.Action.ContentEncoding,
 			ContentDigest: "sha-256=:" + base64.StdEncoding.EncodeToString(a.Action.BodySHA256) + ":",
-			ContentLength: a.Action.BodyLength, Summary: sum,
+			ContentLength: a.Action.BodyLength, Summary: sum, Headers: hdrs,
 			Digest: b64.EncodeToString(a.ActionDigest), DigestAlg: actionLabel,
 		},
 		Challenge: receipt.Challenge{ID: a.ID, Nonce: b64.EncodeToString(a.Nonce), Value: b64.EncodeToString(a.Challenge), Alg: challengeLabel},
@@ -762,8 +820,8 @@ type limiter struct {
 	counts map[string]int
 }
 
-func newLimiter(max int, now func() time.Time) *limiter {
-	return &limiter{max: max, now: now, counts: map[string]int{}}
+func newLimiter(limit int, now func() time.Time) *limiter {
+	return &limiter{max: limit, now: now, counts: map[string]int{}}
 }
 
 func (l *limiter) allow(subject string) bool {

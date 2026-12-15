@@ -13,6 +13,8 @@ package builtin
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/x509"
@@ -100,6 +102,8 @@ type Builtin struct {
 	aaguid map[string]bool
 	host   gate.Host
 	modes  []*mode
+	// proofKey authenticates hand-offs from this process's phone endpoint to Complete.
+	proofKey []byte
 }
 
 // New validates the configuration. A mode that is not fully configured is off, never half on.
@@ -143,7 +147,10 @@ func New(cfg Config) (*Builtin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("wetsign builtin: %w", err)
 	}
-	b := &Builtin{cfg: cfg, wa: wa, store: cfg.Credentials, aaguid: map[string]bool{}}
+	b := &Builtin{cfg: cfg, wa: wa, store: cfg.Credentials, aaguid: map[string]bool{}, proofKey: make([]byte, 32)}
+	if _, err := rand.Read(b.proofKey); err != nil {
+		return nil, err
+	}
 	if b.store == nil {
 		b.store = NewMemoryCredentials()
 	}
@@ -325,8 +332,20 @@ type phoneResponse struct {
 	Token      string          `json:"token"`
 	Deny       bool            `json:"deny,omitempty"`
 	Credential json.RawMessage `json:"credential,omitempty"`
-	// SignedIn is set by the phone endpoint, not by the page: whether the browser carried a session of the site.
+	// SignedIn says whether the browser that answered carried a session of the site.
 	SignedIn bool `json:"signed_in,omitempty"`
+	// Proof is set by the phone endpoint and by nothing else: an HMAC over this response under a key only this
+	// process holds. The gate's ordinary complete endpoint takes any JSON from the signed-in page, so without
+	// the proof a response is not from the phone endpoint and is refused.
+	Proof string `json:"proof,omitempty"`
+}
+
+// phoneProof authenticates a hand-off from the phone endpoint to Complete.
+func (b *Builtin) phoneProof(approvalID string, pr *phoneResponse) string {
+	mac := hmac.New(sha256.New, b.proofKey)
+	cred := sha256.Sum256(pr.Credential)
+	fmt.Fprintf(mac, "wetsign-phone-v1\x00%s\x00%s\x00%t\x00%t\x00%x", approvalID, tokenHash(pr.Token), pr.Deny, pr.SignedIn, cred)
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func (m *mode) checkPhoneToken(s *gate.Session, token string) bool {
@@ -347,6 +366,9 @@ func (m *mode) Complete(ctx context.Context, s *gate.Session, response json.RawM
 	}
 	if !m.checkPhoneToken(s, pr.Token) {
 		return gate.Outcome{}, errors.New("wrong phone token")
+	}
+	if want := m.b.phoneProof(s.ApprovalID, &pr); len(pr.Proof) != len(want) || subtle.ConstantTimeCompare([]byte(pr.Proof), []byte(want)) != 1 {
+		return gate.Outcome{}, errors.New("a phone approval is completed on the phone page only")
 	}
 	if pr.Deny {
 		return gate.Outcome{Status: gate.StatusDenied, Reason: "refused on the phone"}, nil
@@ -443,7 +465,8 @@ func (m *mode) verify(ctx context.Context, s *gate.Session, credential json.RawM
 	}
 	grade := m.max
 	// Separation is verified only for an attested hardware key used in the security-key mode.
-	if m.id == IDSecurityKey && !(cred.Mode == ModeKey && cred.Attested) {
+	attestedKey := cred.Mode == ModeKey && cred.Attested
+	if m.id == IDSecurityKey && !attestedKey {
 		return gate.Outcome{}, errors.New("not an attested hardware key")
 	}
 	if pr != nil {

@@ -366,7 +366,9 @@ func TestThroughGate(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	mux.Handle("POST /pay", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay},
-		Summarize: func(*http.Request, []byte) (gate.Summary, error) { return gate.Summary{Verb: "Pay", Risk: "payment"}, nil }})(
+		Summarize: func(*http.Request, []byte) (gate.Summary, error) {
+			return gate.Summary{Verb: "Pay", Risk: "payment"}, nil
+		}})(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
 	do := func(method, path, body string, hdr ...string) map[string]any {
 		r := httptest.NewRequest(method, "https://portal.test"+path, strings.NewReader(body))

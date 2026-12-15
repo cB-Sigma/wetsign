@@ -107,10 +107,13 @@ func (d *Device) clientData(typ, challenge string) []byte {
 	return b
 }
 
+// credIDLen is the length of the credential IDs this device makes.
+const credIDLen = 32
+
 func coseKey(pub *ecdsa.PublicKey) []byte {
-	x, y := make([]byte, 32), make([]byte, 32)
-	pub.X.FillBytes(x)
-	pub.Y.FillBytes(y)
+	// Bytes is the uncompressed point: 0x04 || X || Y, each coordinate 32 bytes on P-256.
+	raw, _ := pub.Bytes()
+	x, y := raw[1:33], raw[33:65]
 	b, _ := webauthncbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: x, -3: y})
 	return b
 }
@@ -136,7 +139,7 @@ func (d *Device) Create(options []byte) ([]byte, error) {
 		return nil, errors.New("softauthn: bad creation options")
 	}
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	id := make([]byte, 32)
+	id := make([]byte, credIDLen)
 	_, _ = rand.Read(id)
 	d.creds[string(id)] = key
 
@@ -145,7 +148,7 @@ func (d *Device) Create(options []byte) ([]byte, error) {
 	auth = append(auth, d.Flags|FlagAT)
 	auth = binary.BigEndian.AppendUint32(auth, d.Counter)
 	auth = append(auth, d.AAGUID[:]...)
-	auth = binary.BigEndian.AppendUint16(auth, uint16(len(id)))
+	auth = binary.BigEndian.AppendUint16(auth, credIDLen)
 	auth = append(auth, id...)
 	auth = append(auth, coseKey(&key.PublicKey)...)
 

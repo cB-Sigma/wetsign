@@ -59,7 +59,7 @@ func ctx(t *testing.T) context.Context {
 var counter atomic.Int64
 
 // key returns a key unique to this run, so stores shared between subtests do not collide.
-func key(t *testing.T) string {
+func key(_ *testing.T) string {
 	return fmt.Sprintf("storetest/%d/%d", time.Now().UnixNano(), counter.Add(1))
 }
 
@@ -268,7 +268,7 @@ func concurrentTake(t *testing.T, s gate.Store) {
 				switch {
 				case err == nil:
 					if !bytes.Equal(got, v) {
-						errs <- fmt.Errorf("Take returned %q", got)
+						errs <- fmt.Errorf("s.Take returned %q", got)
 					}
 					wins.Add(1)
 				case !errors.Is(err, gate.ErrNotFound):

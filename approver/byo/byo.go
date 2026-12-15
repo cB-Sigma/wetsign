@@ -122,7 +122,8 @@ func New(ctx context.Context, cfg Config) (*Approver, error) {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("wetsign byo: BaseURL is not a usable URL")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname())) {
+	loopbackHTTP := u.Scheme == "http" && loopback(u.Hostname())
+	if u.Scheme != "https" && !loopbackHTTP {
 		return nil, errors.New("wetsign byo: BaseURL must use https")
 	}
 	if cfg.Timeout <= 0 {
@@ -251,7 +252,9 @@ func validID(id string) bool {
 		return false
 	}
 	for _, c := range id {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+		default:
 			return false
 		}
 	}
@@ -297,7 +300,11 @@ func (a *Approver) Start(ctx context.Context, s *gate.Session) (any, error) {
 		}
 		if d.URL != "" {
 			u, err := url.Parse(d.URL)
-			if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
+			if err != nil || u.Host == "" {
+				return nil, errors.New("wetsign byo: the display URL is not an https URL")
+			}
+			loopbackHTTP := u.Scheme == "http" && loopback(u.Hostname())
+			if u.Scheme != "https" && !loopbackHTTP {
 				return nil, errors.New("wetsign byo: the display URL is not an https URL")
 			}
 			client["url"] = u.String()

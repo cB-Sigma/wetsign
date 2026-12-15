@@ -1,0 +1,119 @@
+# Envoy in front of an application, consulting wetsign (authorizer mode) through ext_authz.
+# Tested with Envoy 1.32.13 by authorizer/integration_test.go (TestIntegrationEnvoy), which generates this
+# configuration with loopback addresses in place of the host names below.
+#
+#   app:3000      the application
+#   wetsign:8080  wetsign's public listener: the gate's own endpoints under /.wetsign/
+#   wetsign:9090  wetsign's check endpoint (authorizer.listen); reachable by Envoy only
+static_resources:
+  listeners:
+  - name: site
+    address:
+      socket_address: {address: 0.0.0.0, port_value: 8000}
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: site
+          route_config:
+            virtual_hosts:
+            - name: site
+              domains: ["*"]
+              routes:
+              # The gate's own endpoints go straight to wetsign, without the check: the page calls them to
+              # approve, and they do their own origin and identity checks.
+              - match: {prefix: /.wetsign/}
+                route: {cluster: wetsign_public}
+                typed_per_filter_config:
+                  envoy.filters.http.ext_authz:
+                    "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                    disabled: true
+              # Everything else is checked, not only the gated paths, so that the authorizer sees and refuses
+              # variants of a gated path (/API/pay, /api/pay/, /api//pay).
+              - match: {prefix: /}
+                route: {cluster: app}
+                # The retry token is spent by the time the request is forwarded; the application has no use for it.
+                request_headers_to_remove: [wetsign-approval]
+          http_filters:
+          # A client must not be able to hand the application a receipt of its own. ext_authz replaces this
+          # header only when the gate allowed a gated action; on every other request the client's copy would
+          # pass through, so remove it before the check.
+          - name: envoy.filters.http.header_mutation
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+              mutations:
+                request_mutations:
+                - remove: wetsign-receipt
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              # Must stay false: with true, a request is passed when wetsign cannot be reached.
+              failure_mode_allow: false
+              with_request_body:
+                # No larger than wetsign's max_body (1 MiB by default). Over it Envoy answers 413 itself, for
+                # every request through this filter, gated or not.
+                max_request_bytes: 1048576
+                # Must stay false: with true, wetsign would be shown a truncated body.
+                allow_partial_message: false
+              # What the gate needs from the original request. Add your session cookie or identity headers here
+              # if they are named differently.
+              allowed_headers:
+                patterns:
+                - {exact: cookie}
+                - {exact: content-type}
+                - {exact: content-encoding}
+                - {exact: wetsign-approval}
+              http_service:
+                server_uri:
+                  uri: http://wetsign:9090
+                  cluster: wetsign_authz
+                  timeout: 2s
+                # Envoy sends the check to this prefix followed by the original path and query.
+                path_prefix: /authz
+                authorization_response:
+                  # Copied onto the request forwarded to the application when the gate allows it.
+                  allowed_upstream_headers:
+                    patterns:
+                    - {exact: wetsign-receipt}
+                  # Copied onto the denial the client receives, with the status and the problem body.
+                  allowed_client_headers:
+                    patterns:
+                    - {exact: www-authenticate}
+                    - {exact: content-type}
+                    - {exact: cache-control}
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+  - name: wetsign_authz
+    type: STRICT_DNS
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: wetsign_authz
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: {address: wetsign, port_value: 9090}
+  - name: wetsign_public
+    type: STRICT_DNS
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: wetsign_public
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: {address: wetsign, port_value: 8080}
+  - name: app
+    type: STRICT_DNS
+    connect_timeout: 1s
+    load_assignment:
+      cluster_name: app
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: {address: app, port_value: 3000}

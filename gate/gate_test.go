@@ -134,7 +134,7 @@ func newHarness(t *testing.T, mut func(*Config), approvers ...Approver) *harness
 				t.Error("handler ran without a release in its context")
 			}
 			w.WriteHeader(http.StatusOK)
-			io.WriteString(w, "done")
+			_, _ = io.WriteString(w, "done")
 		}))
 	}
 	mux.Handle("POST /pay", route(Requirement{Tier: TierFriction}))
@@ -398,7 +398,7 @@ func TestAnonymousAndOversizedRequestsAreRefused(t *testing.T) {
 }
 
 func TestAnApproverMustEchoTheStoredChallenge(t *testing.T) {
-	ap := &fakeApprover{id: "pk", max: friction, echo: func(s *Session) []byte { return bytes.Repeat([]byte{7}, 32) }}
+	ap := &fakeApprover{id: "pk", max: friction, echo: func(_ *Session) []byte { return bytes.Repeat([]byte{7}, 32) }}
 	h := newHarness(t, nil, ap)
 	a := h.challenge("/pay", "alice", `1`)
 	h.do("POST", "/.wetsign/approvals/"+a.ID+"/start", "alice", `{"approver":"pk"}`)
@@ -673,7 +673,7 @@ func TestActionDigestSeparatesFields(t *testing.T) {
 		}
 		seen[d] = name
 	}
-	if got := cleanText("Pay‮ 000,5​  to\n\tBob", 100); got != "Pay 000,5 to Bob" {
+	if got := cleanText("Pay\u202e 000,5\u200b  to\n\tBob", 100); got != "Pay 000,5 to Bob" {
 		t.Errorf("cleanText: %q", got)
 	}
 }
@@ -715,5 +715,57 @@ func TestConcurrentGuessesNeverExceedTheAttemptLimit(t *testing.T) {
 	}
 	if w := h.do("POST", "/.wetsign/approvals/"+a.ID+"/complete", "alice", `{"approver":"otp","response":"right"}`); w.Code == 200 {
 		t.Fatal("the right answer was accepted after the limit")
+	}
+}
+
+func TestStartsPerApprovalAreBounded(t *testing.T) {
+	ap := &fakeApprover{id: "duo", max: phone, polled: true, status: StatusPending}
+	h := newHarness(t, nil, ap)
+	a := h.challenge("/file", "alice", `1`)
+	last := 0
+	for range maxStarts + 4 {
+		last = h.do("POST", "/.wetsign/approvals/"+a.ID+"/start", "alice", `{"approver":"duo"}`).Code
+	}
+	if ap.started != maxStarts || last != http.StatusTooManyRequests {
+		t.Fatalf("the approver was started %d times (limit %d), last status %d", ap.started, maxStarts, last)
+	}
+}
+
+func TestGuardStripsOverridesAndReplaysBoundHeaders(t *testing.T) {
+	g, err := New(Config{Identity: subjectHeader, Approvers: []Approver{&fakeApprover{id: "pk", max: friction}}, Audit: audit.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen http.Header
+	mux := http.NewServeMux()
+	mux.Handle(g.Prefix(), g.Handler())
+	mux.Handle("POST /transfer", g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, BindHeaders: []string{"X-Account"}})(
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.Header.Clone() })))
+	h := &harness{t: t, g: g, srv: mux}
+	a := h.challenge("/transfer", "alice", `5`)
+	tok := h.approve(a.ID, "alice", "pk")
+	if w := h.do("POST", "/transfer", "alice", `5`, HeaderApproval, tok, "X-Account", "attacker-999"); w.Code != http.StatusForbidden || seen != nil {
+		t.Fatalf("a header that was not there at approval was accepted: %d", w.Code)
+	}
+	w := h.do("POST", "/transfer", "alice", `5`, "X-Account", "savings-001")
+	var cb challengeBody
+	_ = json.Unmarshal(w.Body.Bytes(), &cb)
+	tok = h.approve(cb.Wetsign.Approval.ID, "alice", "pk")
+	if w := h.do("POST", "/transfer", "alice", `5`, HeaderApproval, tok, "X-Account", "savings-001", "X-Http-Method-Override", "DELETE"); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if seen.Get("X-Account") != "savings-001" || seen.Get("X-Http-Method-Override") != "" {
+		t.Fatalf("handler saw %v", seen)
+	}
+	// An authorizer-mode gate has no stored body and must not run a handler.
+	ag, _ := New(Config{Identity: subjectHeader, Mode: ModeAuthorizer, Approvers: []Approver{&fakeApprover{id: "pk", max: friction}}, Audit: audit.Discard})
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "http://portal.test/x", strings.NewReader("1"))
+	r.Header.Set("X-User", "alice")
+	ag.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("handler ran under an authorizer-mode gate")
+	})).ServeHTTP(rec, r)
+	if rec.Code != http.StatusForbidden {
+		t.Fatal(rec.Code)
 	}
 }

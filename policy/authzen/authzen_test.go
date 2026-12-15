@@ -46,7 +46,7 @@ func (p *pdp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	status, body := answer(req)
 	w.WriteHeader(status)
-	io.WriteString(w, body)
+	_, _ = io.WriteString(w, body)
 }
 
 func (p *pdp) set(answer func(map[string]any) (int, string), header http.Header) {
@@ -323,21 +323,31 @@ func TestTokenFileIsReadOnEveryCall(t *testing.T) {
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	file := filepath.Join(t.TempDir(), "token")
-	os.WriteFile(file, []byte("one\n"), 0o600)
+	if err := os.WriteFile(file, []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	p, err := authzen.New(authzen.Config{URL: srv.URL, TokenFile: file})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Evaluate(context.Background(), input(nil))
+	if _, err := p.Evaluate(context.Background(), input(nil)); err != nil {
+		t.Fatal(err)
+	}
 	if _, h, _ := f.last(); h.Get("Authorization") != "Bearer one" {
 		t.Fatal(h.Get("Authorization"))
 	}
-	os.WriteFile(file, []byte("two"), 0o600)
-	p.Evaluate(context.Background(), input(nil))
+	if err := os.WriteFile(file, []byte("two"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Evaluate(context.Background(), input(nil)); err != nil {
+		t.Fatal(err)
+	}
 	if _, h, _ := f.last(); h.Get("Authorization") != "Bearer two" {
 		t.Fatal(h.Get("Authorization"))
 	}
-	os.WriteFile(file, nil, 0o600)
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.Evaluate(context.Background(), input(nil)); err == nil {
 		t.Fatal("an empty token file was accepted")
 	}

@@ -53,7 +53,7 @@ func (u *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		u.verified++
 	}
 	w.Header().Set("X-App", "yes")
-	io.WriteString(w, "app:"+r.URL.Path)
+	_, _ = io.WriteString(w, "app:"+r.URL.Path)
 }
 
 func setup(t *testing.T) (*Proxy, *upstream, *httptest.Server) {
@@ -123,8 +123,12 @@ func TestClientsCannotForgeTheGatesHeaders(t *testing.T) {
 	p, up, srv := setup(t)
 	// Around the gate, straight at the application: it refuses.
 	res, err := http.Post(srv.URL+"/api/pay", form, strings.NewReader("amount=1&payee=x"))
-	if err != nil || res.StatusCode != http.StatusForbidden || up.rejected != 1 {
-		t.Fatalf("direct to origin: %v %d", err, res.StatusCode)
+	if err != nil {
+		t.Fatalf("direct to origin: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusForbidden || up.rejected != 1 {
+		t.Fatalf("direct to origin: %d", res.StatusCode)
 	}
 	// Through the gate on an ungated path, with forged headers: they are stripped.
 	seen := ""
@@ -196,5 +200,98 @@ func TestRoutesMustCompile(t *testing.T) {
 	}
 	if _, err := NewTable([]Route{{Pattern: "POST /a", Require: gate.Requirement{Tier: 1}, Summary: ok}, {Pattern: "POST /a", Require: gate.Requirement{Tier: 1}, Summary: ok}}); err == nil {
 		t.Error("a duplicate route compiled")
+	}
+}
+
+func TestMethodSpellingsAndOverridesDoNotPassAGatedRoute(t *testing.T) {
+	p, up, _ := setup(t)
+	for _, m := range []string{"post", "Post", "pOST"} {
+		r := httptest.NewRequest("POST", origin+"/api/pay", strings.NewReader("amount=5000&payee=Mallory"))
+		r.Method = m
+		r.Header.Set("X-User", "alice")
+		r.Header.Set("Content-Type", form)
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest || len(up.got) != 0 {
+			t.Fatalf("method %q reached the application (%d)", m, w.Code)
+		}
+	}
+	// Override headers under any spelling are removed from what is passed on.
+	var seen http.Header
+	p.pass.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		seen = r.Header.Clone()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("ok")), Header: http.Header{}}, nil
+	})
+	r := httptest.NewRequest("POST", origin+"/accounts/7", nil)
+	r.Header.Set("X-User", "alice")
+	r.Header["X_HTTP_METHOD_OVERRIDE"] = []string{"DELETE"}
+	r.Header["X-Original-URL"] = []string{"/api/pay"}
+	r.Header["X-Rewrite-Url"] = []string{"/api/pay"}
+	p.ServeHTTP(httptest.NewRecorder(), r)
+	for name := range seen {
+		l := strings.ToLower(name)
+		if strings.Contains(l, "override") || strings.Contains(l, "original") || strings.Contains(l, "rewrite") {
+			t.Errorf("%s reached the application", name)
+		}
+	}
+	// Format suffixes and encoded whitespace on a gated path are refused.
+	for _, target := range []string{"/api/pay.json", "/api/pay.JSON", "/api/pay%20", "/api/pay%09", "/api/pay%3Fx=1"} {
+		u, err := url.ParseRequestURI(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", origin+"/", strings.NewReader("amount=1&payee=x"))
+		r.URL, r.Host = u, "portal.test"
+		r.Header.Set("X-User", "alice")
+		r.Header.Set("Content-Type", form)
+		w := httptest.NewRecorder()
+		p.pass.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			t.Errorf("%s reached the application", target)
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+		})
+		p.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", target, w.Code)
+		}
+	}
+	if _, err := NewTable([]Route{{Pattern: "PSOT /api/pay", Require: gate.Requirement{Tier: 1}, Summary: summary.Template{Verb: "x"}}}); err == nil {
+		t.Error("a misspelt method compiled into a route that gates nothing")
+	}
+}
+
+func TestBoundHeadersArePartOfTheAction(t *testing.T) {
+	key, _ := httpsig.NewKey()
+	g, _ := gate.New(gate.Config{Site: "Portal", Identity: gatetest.UserHeader, Mode: gate.ModeProxy, HopKey: key, Audit: audit.Discard,
+		Approvers: []gate.Approver{&gatetest.Approver{ID: "pk", Grade: gatetest.Friction}}})
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("X-Account"))
+		body, _ := io.ReadAll(r.Body)
+		keys, _ := g.Keys(context.Background())
+		if _, err := release.Verify(r, body, release.Options{Keys: keys}); err != nil {
+			t.Errorf("release: %v", err)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	p, err := New(Config{Gate: g, Upstream: u, Key: key, Routes: []Route{{Pattern: "POST /transfer", Require: gate.Requirement{Tier: 1},
+		Summary: summary.Template{Verb: "Transfer {{.form.amount}}"}, BindHeaders: []string{"X-Account"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr := gatetest.Parse(gatetest.Do(p, "POST", origin+"/transfer", "alice", form, "amount=5", "X-Account", "savings-001"))
+	tok := gatetest.Approve(t, p, origin, pr.Wetsign.Approval.ID, "alice", "pk")
+	if w := gatetest.Do(p, "POST", origin+"/transfer", "alice", form, "amount=5", "X-Account", "attacker-999", gate.HeaderApproval, tok); w.Code != 403 || len(got) != 0 {
+		t.Fatalf("a changed bound header was released: %d %q", w.Code, got)
+	}
+	pr = gatetest.Parse(gatetest.Do(p, "POST", origin+"/transfer", "alice", form, "amount=5", "X-Account", "savings-001"))
+	tok = gatetest.Approve(t, p, origin, pr.Wetsign.Approval.ID, "alice", "pk")
+	if w := gatetest.Do(p, "POST", origin+"/transfer", "alice", form, "amount=5", "X-Account", "savings-001", gate.HeaderApproval, tok); w.Code != 200 || len(got) != 1 || got[0] != "savings-001" {
+		t.Fatalf("release with a bound header: %d %q", w.Code, got)
+	}
+	// A gate built for another mode is refused at start.
+	other, _ := gate.New(gate.Config{Identity: gatetest.UserHeader, Mode: gate.ModeAuthorizer, Audit: audit.Discard})
+	if _, err := New(Config{Gate: other, Upstream: u}); err == nil {
+		t.Error("the proxy accepted a gate that keeps no body")
 	}
 }
