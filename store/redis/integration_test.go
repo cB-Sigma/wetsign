@@ -107,7 +107,7 @@ func startValkey(t *testing.T) (string, func()) {
 	if err := exec.Command("docker", "info").Run(); err != nil {
 		t.Skip("the docker daemon is not reachable")
 	}
-	out, err := exec.Command("docker", "run", "-d", "--rm", "-p", "127.0.0.1::6379", image,
+	out, err := exec.Command("docker", "run", "-d", "-p", "127.0.0.1::6379", image,
 		"valkey-server", "--save", "", "--appendonly", "no").CombinedOutput()
 	if err != nil {
 		t.Skipf("cannot start %s: %v: %s", image, err, strings.TrimSpace(string(out)))
@@ -117,13 +117,24 @@ func startValkey(t *testing.T) (string, func()) {
 	stop := func() {
 		if !stopped {
 			stopped = true
-			exec.Command("docker", "rm", "-f", id).Run()
+			_ = exec.Command("docker", "rm", "-f", id).Run()
 		}
 	}
 	t.Cleanup(stop)
-	pout, err := exec.Command("docker", "port", id, "6379/tcp").Output()
-	if err != nil {
-		t.Fatalf("docker port: %v", err)
+	// The published port can take a moment to appear. The container is kept (no --rm) so that, if it exited,
+	// its own log says why.
+	var pout []byte
+	for deadline := time.Now().Add(15 * time.Second); ; {
+		pout, err = exec.Command("docker", "port", id, "6379/tcp").Output()
+		if err == nil && len(strings.TrimSpace(string(pout))) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			logs, _ := exec.Command("docker", "logs", "--tail", "30", id).CombinedOutput()
+			state, _ := exec.Command("docker", "inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}}", id).CombinedOutput()
+			t.Fatalf("docker port: %v; container %s; logs:\n%s", err, strings.TrimSpace(string(state)), logs)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	addr := strings.TrimSpace(strings.SplitN(string(pout), "\n", 2)[0])
 	waitReady(t, addr)
