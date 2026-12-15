@@ -27,8 +27,8 @@ let through, and the person is asked instead.
 
 ```json
 {"time":"2026-12-15T10:00:00Z","event":"wetsign.released","approval":"kX3v...Q","subject":"alice",
- "method":"POST","host":"portal.example","path":"/api/pay","action_digest":"base64url",
- "message":"Pay ₹5,000 to Acme Ltd","approver":"passkey","tier":1,"required_tier":1,
+ "method":"DELETE","host":"portal.example","path":"/api/projects/harbor","action_digest":"base64url",
+ "message":"Delete project Harbor permanently","approver":"passkey","tier":1,"required_tier":1,
  "receipt_id":"...","receipt":"eyJ..."}
 ```
 

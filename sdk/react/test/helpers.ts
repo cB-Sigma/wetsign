@@ -31,7 +31,7 @@ export function json(status: number, body: unknown, type = 'application/json'): 
 }
 
 /** The approval request a protected route answers with (the same shape as web/test/helpers.ts). */
-export function challenge(message = 'Submit GSTR-3B for November 2026'): Response {
+export function challenge(message = 'Add sam@example.com as an admin of Atlas'): Response {
   return json(
     401,
     {
@@ -49,7 +49,7 @@ export function challenge(message = 'Submit GSTR-3B for November 2026'): Respons
           challenge: 'Y2hhbGxlbmdl',
           action_digest: 'ZGlnZXN0',
           required: { tier: 1 },
-          summary: { message, risk: 'submit', site: 'Example portal', fields: [{ label: 'Period', value: 'November 2026' }] },
+          summary: { message, risk: 'change', site: 'Example portal', fields: [{ label: 'Email', value: 'sam@example.com' }] },
           expires_at: Math.floor(Date.now() / 1000) + 180,
           approvers: [{ id: 'passkey', kind: 'webauthn', label: 'Passkey on this device', tier: 1, usable: true }],
         },

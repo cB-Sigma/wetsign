@@ -71,3 +71,9 @@ button:disabled { opacity: 0.6; cursor: progress; }
 .explain li { margin-bottom: 0.5rem; }
 .error { color: var(--danger); }
 code { overflow-wrap: anywhere; }
+.tag { font-weight: 600; font-size: 0.75em; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0.05em 0.55em; margin-left: 0.25rem; vertical-align: middle; }
+.projects { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.projects li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
+.projects li:first-child { border-top: 0; }
+.projects form { margin: 0; }
+.projects button { font-size: 0.9em; }

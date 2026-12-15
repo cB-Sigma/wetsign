@@ -16,7 +16,7 @@ import (
 
 // Route gates one method and path.
 type Route struct {
-	// Pattern is a net/http pattern with a method: "POST /api/pay", "DELETE /accounts/{id}".
+	// Pattern is a net/http pattern with a method: "POST /api/admins", "DELETE /api/projects/{id}".
 	Pattern string
 	Require gate.Requirement
 	Summary summary.Template

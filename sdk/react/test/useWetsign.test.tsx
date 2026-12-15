@@ -32,7 +32,7 @@ describe('useWetsign', () => {
     expect(result.current.pending).toBe(false);
     let p!: Promise<Response>;
     act(() => {
-      p = result.current.fetch('/api/filings', { method: 'POST', body: '{}' });
+      p = result.current.fetch('/api/admins', { method: 'POST', body: '{}' });
     });
     expect(result.current.pending).toBe(true);
     await act(async () => d.resolve(json(200, { ok: true })));
@@ -41,7 +41,7 @@ describe('useWetsign', () => {
     expect(result.current.pending).toBe(false);
     expect(result.current.error).toBeNull();
     expect(wetsignFetch).toHaveBeenCalledWith(
-      '/api/filings',
+      '/api/admins',
       { method: 'POST', body: '{}' },
       expect.objectContaining({ signal: expect.any(AbortSignal), onApprovalStart: expect.any(Function), evidence: undefined }),
     );
@@ -56,7 +56,7 @@ describe('useWetsign', () => {
     });
     let p!: Promise<Response>;
     act(() => {
-      p = result.current.fetch('/api/filings', { method: 'POST' });
+      p = result.current.fetch('/api/admins', { method: 'POST' });
     });
     await waitFor(() => expect(result.current.waiting).toBe(true));
     expect(result.current.pending).toBe(true);
@@ -95,7 +95,7 @@ describe('useWetsign', () => {
     });
     let caught: unknown;
     await act(async () => {
-      await result.current.fetch('/api/filings', { method: 'POST' }).catch((e: unknown) => (caught = e));
+      await result.current.fetch('/api/admins', { method: 'POST' }).catch((e: unknown) => (caught = e));
     });
     expect(caught).toBe(err);
     expect(caught instanceof WetsignError).toBe(true);
@@ -199,13 +199,13 @@ describe('useWetsign', () => {
       ),
     });
     await act(async () => {
-      await result.current.fetch('/api/filings', { method: 'post' });
+      await result.current.fetch('/api/admins', { method: 'post' });
     });
     const options = wetsignFetch.mock.calls[0][2]!;
     expect(options.endpoint).toBe('/approvals/');
     expect(options.enrollUrl).toBe('/settings/approvals');
     expect(f).toHaveBeenCalledTimes(1);
-    expect(onApproved).toHaveBeenCalledWith(expect.any(Response), { url: '/api/filings', method: 'POST' });
+    expect(onApproved).toHaveBeenCalledWith(expect.any(Response), { url: '/api/admins', method: 'POST' });
   });
 
   it('fetches a page token on mount, and sends evidence unless the provider switches it off', async () => {
@@ -257,21 +257,21 @@ describe('useWetsign', () => {
 
 describe('useWetsignAction', () => {
   it('runs the function with the protected fetch and keeps its result', async () => {
-    wetsignFetch.mockResolvedValue(json(200, { reference: 'ARN-1' }));
+    wetsignFetch.mockResolvedValue(json(200, { member: 'sam@example.com' }));
     const { result } = renderHook(() =>
-      useWetsignAction(async (fetch, period: string) => {
-        const res = await fetch('/api/filings', { method: 'POST', body: JSON.stringify({ period }) });
+      useWetsignAction(async (fetch, email: string) => {
+        const res = await fetch('/api/admins', { method: 'POST', body: JSON.stringify({ email }) });
         return (await res.json()) as { reference: string };
       }),
     );
     let out: unknown;
     await act(async () => {
-      out = await result.current.run('November 2026');
+      out = await result.current.run('sam@example.com');
     });
-    expect(out).toEqual({ reference: 'ARN-1' });
-    expect(result.current.data).toEqual({ reference: 'ARN-1' });
+    expect(out).toEqual({ member: 'sam@example.com' });
+    expect(result.current.data).toEqual({ member: 'sam@example.com' });
     expect(result.current.pending).toBe(false);
-    expect(wetsignFetch.mock.calls[0][1]).toEqual({ method: 'POST', body: '{"period":"November 2026"}' });
+    expect(wetsignFetch.mock.calls[0][1]).toEqual({ method: 'POST', body: '{"email":"sam@example.com"}' });
   });
 
   it('never rejects: a cancelled approval resolves undefined and sets error', async () => {
@@ -293,14 +293,14 @@ describe('useWetsignAction', () => {
     const { result } = renderHook(() =>
       useWetsignAction(async (fetch) => {
         const res = await fetch('/x', { method: 'POST' });
-        if (!res.ok) throw new Error('The filing was not accepted.');
+        if (!res.ok) throw new Error('The new admin was not accepted.');
         return res;
       }),
     );
     await act(async () => {
       await result.current.run();
     });
-    expect(result.current.error?.message).toBe('The filing was not accepted.');
+    expect(result.current.error?.message).toBe('The new admin was not accepted.');
   });
 
   it('ignores run while running and keeps run stable', async () => {

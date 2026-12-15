@@ -11,13 +11,14 @@ security key, **3** their phone. See [Tiers](../how-it-works/tiers.md).
 
 ## 1. Run the demo
 
-The demo is a fake state portal, the *Seva demo portal*, with three protected actions:
+The demo is *Driftwood*, a pretend project-settings product (the same one as the [Node and React](node-react.md)
+example), with three protected actions:
 
 | Action | Requires | Approved with |
 | --- | --- | --- |
-| Pay ₹5,000 to Acme Ltd | tier 1 | a passkey on this device |
-| Submit GSTR-3B for 2026-11 | tier 3 | the phone page |
-| Delete account permanently | tier 2, verified separation | an attested hardware security key only |
+| Delete project Harbor permanently | tier 1 | a passkey on this computer |
+| Add sam@example.com as an admin of Atlas | tier 3 | your phone |
+| Transfer ownership of the workspace to Ben | tier 2, verified separation | an attested hardware security key only |
 
 [Install](install.md) the binary and run it:
 
@@ -36,31 +37,35 @@ It listens on `127.0.0.1:8080`. Open <http://localhost:8080>: passkeys need `loc
 is the WebAuthn relying party ID.
 
 1. **Sign in** with any user name. There is no password: the demo's sign-in stands in for the one your site already
-   runs. wetsign only asks it who is signed in, and when.
-2. **Add a passkey.** Open **Security** and add a passkey on this device. Adding one needs a sign-in from the last
+   runs. wetsign only asks it who is signed in, and when. Each sign-in also puts back any projects you deleted.
+2. **Add a passkey.** Open **Security** and add a passkey on this computer. Adding one needs a sign-in from the last
    5 minutes. The demo starts with no cool-down, and says so in a banner; the production default is 24 hours before
    a new credential can approve.
-3. **Pay.** On the **Dashboard**, click **Pay ₹5,000 to Acme Ltd**. The first request is refused with a challenge.
-   The dialog shows the server's summary ("Pay ₹5,000 to Acme Ltd", payee, amount), the tier in words and the ways
-   of approving. Approve with your passkey. The page sends the same request again with the retry token, and the
-   payment runs once. **Results** logs it, and **What just happened** explains the signed receipt: approver, tier,
-   binding, separation, display and receipt ID. The terminal shows the audit events as JSON lines.
-4. **Delete.** Click **Delete account permanently**. It is refused: the demo was started without hardware-key roots,
-   so no approver can reach tier 2 with verified separation, and there is no weaker fallback.
-5. **Cancel.** Start the payment again and choose **Cancel: do nothing**. Nothing runs.
+3. **Delete a project.** On the **Dashboard**, click **Delete project Harbor permanently**. The first request is
+   refused with a challenge. The dialog shows the server's summary ("Delete project Harbor permanently", the
+   project and what deleting it does), what is needed to approve, in words, and the ways of approving. Approve with
+   your passkey. The page sends the same request again with the retry token, and the delete runs once: Harbor
+   leaves the list. **Results** logs it, and **What just happened** explains the signed receipt: approver, how
+   strong the approval was, binding, separation, display and receipt ID. The terminal shows the audit events as
+   JSON lines.
+4. **Transfer ownership.** Click **Transfer ownership of ...'s workspace to Ben**. It is refused, and the page says
+   why: the demo was started without hardware-key roots, so no approver can reach tier 2 with verified separation,
+   and there is no weaker fallback.
+5. **Cancel.** Start deleting another project and choose **Cancel: do nothing**. Nothing runs, and the project
+   stays.
 
-??? info "The filing and the phone"
-    The filing needs a phone credential, created on the phone itself from a QR code on the **Security** page. The
-    phone must reach the demo at its origin over HTTPS. Serve the demo on a name the phone can reach, behind
+??? info "Adding an admin, and the phone"
+    Adding an admin needs a phone credential, created on the phone itself from a QR code on the **Security** page.
+    The phone must reach the demo at its origin over HTTPS. Serve the demo on a name the phone can reach, behind
     something that terminates TLS, and tell it that origin:
 
     ```sh
     wetsign demo -addr 0.0.0.0:8080 -origin https://demo.example.test
     ```
 
-    Then add a phone on **Security**, scan the QR code with the phone, and create the credential there. Start the
-    filing: the dialog shows a QR code; the phone opens it, fetches the stored filing from the server, shows it, and
-    asks for its own fingerprint or face.
+    Then add a phone on **Security**, scan the QR code with the phone, and create the credential there. Start
+    adding the admin: the dialog shows a QR code; the phone opens it, fetches the stored action from the server,
+    shows who is being added to which project, and asks for its own fingerprint or face.
 
 ??? info "The security key"
     Pass the attestation roots of the key makers you accept and the models (AAGUIDs) you accept:
@@ -69,13 +74,13 @@ is the WebAuthn relying party ID.
     wetsign demo -key-roots key-roots.pem -key-aaguids 2fc0579f-8113-47ea-b116-bb5a8db9202a
     ```
 
-    Both flags go together. Then add the key on **Security** and delete the account. See
+    Both flags go together. Then add the key on **Security** and transfer ownership of the workspace. See
     [Built-in approver](../approvers/builtin.md#hardware-security-keys).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-addr` | `127.0.0.1:8080` | address to listen on |
-| `-origin` | `http://localhost:8080` | URL the portal is opened at; its host name is the WebAuthn relying party ID |
+| `-origin` | `http://localhost:8080` | URL the demo is opened at; its host name is the WebAuthn relying party ID |
 | `-cool-down` | `0` | how long a new credential waits before it can approve (0: no wait, demo only) |
 | `-key-roots` | | PEM file of attestation root certificates (with `-key-aaguids`) |
 | `-key-aaguids` | | comma-separated AAGUIDs of accepted security-key models (with `-key-roots`) |

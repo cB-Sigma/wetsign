@@ -24,18 +24,18 @@ describe('<wetsign-action> labels', () => {
   });
 
   it('names the submit button after the action', () => {
-    const el = mount('<wetsign-action label="Pay ₹5,000 to Acme Ltd" risk="payment"><form action="/api/pay" method="post"><button></button></form></wetsign-action>');
+    const el = mount('<wetsign-action label="Delete project Harbor permanently" risk="delete"><form action="/api/projects/delete" method="post"><button></button></form></wetsign-action>');
     const b = el.querySelector('button')!;
-    expect(b.textContent).toBe('Pay ₹5,000 to Acme Ltd');
-    expect(b.getAttribute('aria-label')).toBe('Pay ₹5,000 to Acme Ltd');
-    expect(el.getAttribute('data-wetsign-risk')).toBe('payment');
-    expect(b.getAttribute('data-wetsign-risk')).toBe('payment');
+    expect(b.textContent).toBe('Delete project Harbor permanently');
+    expect(b.getAttribute('aria-label')).toBe('Delete project Harbor permanently');
+    expect(el.getAttribute('data-wetsign-risk')).toBe('delete');
+    expect(b.getAttribute('data-wetsign-risk')).toBe('delete');
     expect(el.hasAttribute('data-wetsign-warning')).toBe(false);
     expect(warn).not.toHaveBeenCalled();
     // The label can change with the form; the button follows.
-    el.setAttribute('label', 'Pay ₹6,000 to Acme Ltd');
-    expect(b.textContent).toBe('Pay ₹6,000 to Acme Ltd');
-    expect(b.getAttribute('aria-label')).toBe('Pay ₹6,000 to Acme Ltd');
+    el.setAttribute('label', 'Delete project Atlas permanently');
+    expect(b.textContent).toBe('Delete project Atlas permanently');
+    expect(b.getAttribute('aria-label')).toBe('Delete project Atlas permanently');
   });
 
   it('keeps visible text the page wrote, but always sets the accessible name', () => {
@@ -70,25 +70,25 @@ describe('<wetsign-action> submit', () => {
   it('sends the form urlencoded and reports success', async () => {
     const { f, calls } = mockFetch(() => json(200, { ok: true }));
     vi.stubGlobal('fetch', f);
-    const el = mount('<wetsign-action label="Pay ₹5,000 to Acme Ltd"><form action="/api/pay" method="post"><input name="payee" value="Acme Ltd"><input name="amount" value="5000"><button></button></form></wetsign-action>');
+    const el = mount('<wetsign-action label="Delete project Harbor permanently"><form action="/api/projects/delete" method="post"><input name="project" value="harbor"><input name="reason" value="Old work"><button></button></form></wetsign-action>');
     const { seen, submit } = events(el);
     submit();
     await vi.waitFor(() => expect(seen).toHaveLength(1));
     expect(seen[0].type).toBe('wetsign-success');
     expect(calls[0].method).toBe('POST');
-    expect(new URL(calls[0].url).pathname).toBe('/api/pay');
-    expect(new TextDecoder().decode(calls[0].body as Uint8Array)).toBe('payee=Acme+Ltd&amount=5000');
+    expect(new URL(calls[0].url).pathname).toBe('/api/projects/delete');
+    expect(new TextDecoder().decode(calls[0].body as Uint8Array)).toBe('project=harbor&reason=Old+work');
     expect(calls[0].headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
   });
 
   it('sends JSON when asked, with numbers from number inputs', async () => {
     const { f, calls } = mockFetch(() => json(200, {}));
     vi.stubGlobal('fetch', f);
-    const el = mount('<wetsign-action json label="Submit GSTR-3B for 2026-11"><form action="/api/filing" method="post"><input name="form" value="GSTR-3B"><input name="tax" type="number" value="1200"><button></button></form></wetsign-action>');
+    const el = mount('<wetsign-action json label="Add sam@example.com as an admin of Atlas"><form action="/api/admins" method="post"><input name="email" value="sam@example.com"><input name="days" type="number" value="30"><button></button></form></wetsign-action>');
     const { seen, submit } = events(el);
     submit();
     await vi.waitFor(() => expect(seen).toHaveLength(1));
-    expect(JSON.parse(new TextDecoder().decode(calls[0].body as Uint8Array))).toEqual({ form: 'GSTR-3B', tax: 1200 });
+    expect(JSON.parse(new TextDecoder().decode(calls[0].body as Uint8Array))).toEqual({ email: 'sam@example.com', days: 30 });
     expect(calls[0].headers.get('Content-Type')).toBe('application/json');
   });
 
@@ -104,7 +104,7 @@ describe('<wetsign-action> submit', () => {
   it('reports a cancelled approval', async () => {
     const { f, calls } = mockFetch((c) => (c.method === 'DELETE' ? new Response(null, { status: 204 }) : challenge()));
     vi.stubGlobal('fetch', f);
-    const el = mount('<wetsign-action label="Pay ₹5,000 to Acme Ltd"><form action="/api/pay" method="post"><button></button></form></wetsign-action>');
+    const el = mount('<wetsign-action label="Delete project Harbor permanently"><form action="/api/projects/delete" method="post"><button></button></form></wetsign-action>');
     const { seen, submit } = events(el);
     submit();
     const root = await vi.waitFor(() => {
@@ -133,15 +133,15 @@ describe('<wetsign-dialog>', () => {
     const evil = '<img src=x onerror="window.__pwned=1">';
     const { root } = open(
       approval({
-        summary: { message: 'Pay ' + evil, risk: 'payment', site: '<b>site</b>', fields: [{ label: '<i>Payee</i>', value: evil }] },
+        summary: { message: 'Delete project ' + evil, risk: 'delete', site: '<b>site</b>', fields: [{ label: '<i>Project</i>', value: evil }] },
         approvers: [{ id: 'passkey', kind: 'webauthn', label: '<u>x</u>', tier: 1, usable: true }],
       }),
     );
     expect(root.querySelectorAll('img, b, i, u, script').length).toBe(0);
-    expect(root.querySelector('h2')!.textContent).toBe('Pay ' + evil);
+    expect(root.querySelector('h2')!.textContent).toBe('Delete project ' + evil);
     expect(root.querySelector('dd')!.textContent).toBe(evil);
-    expect(root.querySelector('dt')!.textContent).toBe('<i>Payee</i>');
-    expect(button(root, 'Approve with passkey: Pay ' + evil)).toBeTruthy();
+    expect(root.querySelector('dt')!.textContent).toBe('<i>Project</i>');
+    expect(button(root, 'Approve with passkey: Delete project ' + evil)).toBeTruthy();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
   });
 
@@ -149,20 +149,20 @@ describe('<wetsign-dialog>', () => {
     const { root } = open(approval({ required: { tier: 3 } }), '/security');
     const dialog = root.querySelector('dialog')!;
     expect(dialog.getAttribute('aria-labelledby')).toBe('wetsign-message');
-    expect(root.getElementById('wetsign-message')!.textContent).toBe('Pay ₹5,000 to Acme Ltd');
+    expect(root.getElementById('wetsign-message')!.textContent).toBe('Delete project Harbor permanently');
     expect(dialog.getAttribute('aria-describedby')).toBe('wetsign-advisory');
     expect(root.getElementById('wetsign-advisory')!.textContent).toBe(ADVISORY);
-    expect(root.getElementById('wetsign-site-name')!.textContent).toBe('Seva demo portal');
-    expect(root.querySelector('.site')!.textContent).toBe('Seva demo portal asks you to approve');
-    expect(Array.from(root.querySelectorAll('dt, dd')).map((n) => n.textContent)).toEqual(['Payee', 'Acme Ltd', 'Amount', '₹5,000']);
+    expect(root.getElementById('wetsign-site-name')!.textContent).toBe('Driftwood');
+    expect(root.querySelector('.site')!.textContent).toBe('Driftwood asks you to approve');
+    expect(Array.from(root.querySelectorAll('dt, dd')).map((n) => n.textContent)).toEqual(['Project', 'Harbor', 'Effect', 'Cannot be undone']);
     expect(root.getElementById('wetsign-tier')!.textContent).toBe('This action needs your phone.');
     expect(root.textContent).toContain(ADVISORY);
-    const passkey = button(root, 'Approve with passkey: Pay ₹5,000 to Acme Ltd');
+    const passkey = button(root, 'Approve with passkey: Delete project Harbor permanently');
     expect(passkey.disabled).toBe(false);
     // The visible title is the start of the accessible name, with one line of help under it.
     expect(passkey.querySelector('.opt-title')!.textContent).toBe('Approve with passkey');
     expect(passkey.querySelector('.opt-help')!.textContent).toMatch(/passkey on this computer/);
-    const phone = button(root, 'Approve on your phone: Pay ₹5,000 to Acme Ltd');
+    const phone = button(root, 'Approve on your phone: Delete project Harbor permanently');
     expect(phone.disabled).toBe(true);
     expect(root.getElementById(phone.getAttribute('aria-describedby')!)!.textContent).toMatch(/No phone set up yet/);
     const link = root.querySelector('a')!;

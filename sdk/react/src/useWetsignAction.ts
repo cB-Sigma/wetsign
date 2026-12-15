@@ -24,12 +24,12 @@ export interface UseWetsignAction<A extends unknown[], T> {
  * Wraps an async function that makes its requests with the `fetch` it is given, and tracks its progress.
  *
  * ```tsx
- * const submit = useWetsignAction(async (fetch, period: string) => {
- *   const res = await fetch('/api/filings', { method: 'POST', body: JSON.stringify({ period }) });
- *   if (!res.ok) throw new Error('The filing was not accepted.');
+ * const submit = useWetsignAction(async (fetch, email: string) => {
+ *   const res = await fetch('/api/admins', { method: 'POST', body: JSON.stringify({ email }) });
+ *   if (!res.ok) throw new Error('The new admin was not accepted.');
  *   return res.json();
  * });
- * <button onClick={() => submit.run('November 2026')} disabled={submit.pending}>Submit GSTR-3B</button>
+ * <button onClick={() => submit.run('sam@example.com')} disabled={submit.pending}>Add an admin</button>
  * ```
  */
 export function useWetsignAction<A extends unknown[], T>(fn: (fetch: WetsignFetch, ...args: A) => Promise<T>): UseWetsignAction<A, T> {

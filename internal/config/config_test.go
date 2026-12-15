@@ -54,15 +54,19 @@ func TestTheExampleConfigurationBuilds(t *testing.T) {
 	if w := do("GET", "/", "", "", ""); w.Code != 200 || w.Body.String() != "app" {
 		t.Fatalf("passthrough: %d %s", w.Code, w.Body)
 	}
-	if w := do("POST", "/api/pay", "", "application/x-www-form-urlencoded", "amount=1&payee=x"); w.Code != 403 {
+	if w := do("DELETE", "/api/projects/harbor", "", "", ""); w.Code != 403 {
 		t.Fatalf("anonymous gated request: %d", w.Code)
 	}
-	w := do("POST", "/api/pay", "sid=alice", "application/x-www-form-urlencoded", "amount=5000&payee=Acme")
-	if w.Code != 401 || !strings.Contains(w.Body.String(), "Pay ₹5000 to Acme") {
+	w := do("DELETE", "/api/projects/harbor", "sid=alice", "", "")
+	if w.Code != 401 || !strings.Contains(w.Body.String(), "Delete project harbor permanently") {
+		t.Fatalf("challenge: %d %s", w.Code, w.Body)
+	}
+	w = do("POST", "/api/projects/atlas/admins", "sid=alice", "application/json", `{"email":"sam@example.com"}`)
+	if w.Code != 401 || !strings.Contains(w.Body.String(), "Add sam@example.com as an admin of atlas") {
 		t.Fatalf("challenge: %d %s", w.Code, w.Body)
 	}
 	// No hardware keys are configured, so the route that needs one is refused, not downgraded.
-	if w := do("DELETE", "/api/account", "sid=alice", "", ""); w.Code != 403 || !strings.Contains(w.Body.String(), "no_approver") {
+	if w := do("POST", "/api/workspace/transfer", "sid=alice", "application/x-www-form-urlencoded", "member=ben"); w.Code != 403 || !strings.Contains(w.Body.String(), "no_approver") {
 		t.Fatalf("delete without hardware keys: %d %s", w.Code, w.Body)
 	}
 }

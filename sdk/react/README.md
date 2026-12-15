@@ -1,7 +1,7 @@
 # @cb-sigma/wetsign-react
 
-Some actions on your site should only happen when a person really meant them: submitting a filing, deleting an
-account, changing who gets paid. This package lets your React app ask that person to approve the action (with a
+Some actions on your site should only happen when a person really meant them: deleting a project, adding an
+admin, handing over ownership. This package lets your React app ask that person to approve the action (with a
 passkey, a security key or their phone) and then sends it, without you building any of the approval screens.
 
 It is the React side of [wetsign](https://github.com/cB-Sigma/wetsign). Your server decides which actions need an
@@ -27,36 +27,36 @@ import { WetsignProvider, useWetsign } from '@cb-sigma/wetsign-react';
 export function App() {
   return (
     <WetsignProvider enrollUrl="/settings/approvals">
-      <FileReturn />
+      <AddAdmin />
     </WetsignProvider>
   );
 }
 
-function FileReturn() {
+function AddAdmin() {
   const { fetch, pending, waiting, error } = useWetsign();
   const [result, setResult] = useState('');
 
   async function submit() {
     setResult('');
     try {
-      const res = await fetch('/api/filings', {
+      const res = await fetch('/api/admins', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ form: 'GSTR-3B', period: 'November 2026' }),
+        body: JSON.stringify({ email: 'sam@example.com', project: 'atlas' }),
       });
-      setResult(res.ok ? 'Submitted.' : `The server said no (${res.status}).`);
+      setResult(res.ok ? 'Added.' : `The server said no (${res.status}).`);
     } catch {
-      // Not submitted: `error` says why.
+      // Not added: `error` says why.
     }
   }
 
   return (
     <div>
       <button onClick={submit} disabled={pending}>
-        {waiting ? 'Waiting for your approval…' : pending ? 'Sending…' : 'Submit GSTR-3B for November 2026'}
+        {waiting ? 'Waiting for your approval…' : pending ? 'Sending…' : 'Add sam@example.com as an admin of Atlas'}
       </button>
-      {error?.code === 'cancelled' && <p>You cancelled. Nothing was submitted.</p>}
-      {error && error.code !== 'cancelled' && <p role="alert">Not submitted: {error.detail}</p>}
+      {error?.code === 'cancelled' && <p>You cancelled. Nothing was changed.</p>}
+      {error && error.code !== 'cancelled' && <p role="alert">Not added: {error.detail}</p>}
       {result && <p>{result}</p>}
     </div>
   );
@@ -68,7 +68,7 @@ What happens when the person clicks:
 1. The request goes to your server. If the server does not need an approval for it, you get the response straight
    away, as with `fetch`.
 2. If it does, the approval window opens over your page and shows, in the server's own words, what is about to
-   happen ("Submit GSTR-3B for November 2026"). `waiting` is `true` meanwhile.
+   happen ("Add sam@example.com as an admin of Atlas"). `waiting` is `true` meanwhile.
 3. The person approves. The same request is sent once more, with the approval attached, and `fetch` resolves with
    the server's answer.
 4. If they cancel, or the server refuses, nothing happens: `fetch` rejects and `error` tells you why
@@ -84,11 +84,11 @@ One button, one protected request:
 
 ```tsx
 <WetsignButton
-  action="/api/filings"
-  json={{ form: 'GSTR-3B', period: 'November 2026' }}
-  label="Submit GSTR-3B for November 2026"
-  onSuccess={(res) => navigate('/filings')}
-  onError={(err) => setMessage(err.code === 'cancelled' ? 'Nothing was submitted.' : err.detail)}
+  action="/api/admins"
+  json={{ email: 'sam@example.com', project: 'atlas' }}
+  label="Add sam@example.com as an admin of Atlas"
+  onSuccess={(res) => navigate('/members')}
+  onError={(err) => setMessage(err.code === 'cancelled' ? 'Nothing was changed.' : err.detail)}
 />
 ```
 

@@ -1,10 +1,10 @@
 {{define "content"}}
 <h1>Security</h1>
-<p class="lede">Your ways to approve high-risk actions. They are not equally strong, and the portal says which is which.</p>
+<p class="lede">Your ways to approve actions nobody can undo. They are not equally strong, and Driftwood says which is which.</p>
 <ul class="explain">
-  <li><strong>Passkey on this device</strong> (tier 1): a fresh, signed approval bound to the exact action. Strong friction: it happens on the same computer as the request, so it cannot prove a separate device.</li>
-  <li><strong>Phone</strong> (tier 3): the phone shows the action and you approve it there. Strong friction: the site cannot prove what the phone showed, and any synced passkey could open the page.</li>
-  <li><strong>Security key</strong> (tier 2, verified): a hardware key whose attestation the portal checks when you add it. The one enforceable approval: an action that requires it cannot complete without the key.{{if not .Hardware}} <em>Not available in this demo: it was started without <code>-key-roots</code> and <code>-key-aaguids</code>.</em>{{end}}</li>
+  <li><strong>Passkey on this computer</strong>: a fresh, signed approval bound to the exact action. Strong friction: it happens on the same computer as the request, so it cannot prove a separate device. Enough to delete a project.</li>
+  <li><strong>Your phone</strong>: the phone shows the action and you approve it there. Strong friction: the site cannot prove what the phone showed, and any synced passkey could open the page. Needed to add an admin.</li>
+  <li><strong>Security key</strong>: a hardware key whose maker the site checks when you add it. The one approval that is enforced: an action that requires it cannot complete without the key. Needed to transfer ownership.{{if not .Hardware}} <em>Not available in this demo: it was started without <code>-key-roots</code> and <code>-key-aaguids</code>.</em>{{end}}</li>
 </ul>
 <p>Adding or removing a way to approve needs a sign-in from the last 5 minutes. {{if .DemoCoolDown}}{{else}}A new one can approve only after a waiting period of {{.CoolDown}}.{{end}}</p>
 <section class="card" aria-labelledby="methods-title">

@@ -75,8 +75,8 @@ friction), pending the hands-on tests in [docs/security/agent-test-plan.md](docs
   dependencies. It re-sends the same bytes, refuses multipart and streamed bodies, words buttons with the action,
   shows server text as text only, and has views for passkeys, keys, the phone QR code, an identity provider window,
   code entry and out-of-band approvals. The gate embeds it at `{prefix}wetsign.js`.
-- `wetsign demo`: a fake portal with a payment (tier 1), a filing (tier 3) and an account deletion (tier 2, verified
-  separation).
+- `wetsign demo`: Driftwood, a pretend project-settings product, with deleting a project (tier 1), adding an admin
+  (tier 3) and transferring ownership of the workspace (tier 2, verified separation).
 - `wetsign keygen` for receipt and hop keys; the install script, container image and release workflow.
 
 **Node and React**

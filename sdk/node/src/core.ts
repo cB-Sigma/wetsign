@@ -7,7 +7,7 @@ import { problem, unavailable, type Denial } from './problem.js';
 /** The kind of action, used in the wording of the approval. */
 export type Risk = 'payment' | 'delete' | 'sign' | 'submit' | 'change' | 'other';
 
-/** One line of detail shown with the action, such as { label: 'Amount', value: '₹5,000' }. */
+/** One line of detail shown with the action, such as { label: 'Project', value: 'Harbor' }. */
 export interface Field {
   label: string;
   value: string;

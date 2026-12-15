@@ -47,7 +47,7 @@ func newServer(t *testing.T, mut func(*Options)) (*Server, *syncBuffer) {
 	return s, events
 }
 
-// browser is a cookie-carrying client of the portal's handler, on the portal's own origin.
+// browser is a cookie-carrying client of the demo's handler, on the demo's own origin.
 type browser struct {
 	t       *testing.T
 	s       *Server
@@ -238,8 +238,22 @@ func TestSignInAndPages(t *testing.T) {
 			}
 		}
 	}
-	if r := b.do("GET", "/", "", nil); !strings.Contains(string(r.body), `label="Delete account permanently"`) {
-		t.Fatal("dashboard has no delete action")
+	dash := string(b.do("GET", "/", "", nil).body)
+	for _, want := range []string{
+		`label="Delete project Harbor permanently"`,
+		`label="Add sam@example.com as an admin of Atlas"`,
+		`label="Transfer ownership of alice&#39;s workspace to Ben"`,
+		"No security key can be set up in this demo",
+	} {
+		if !strings.Contains(dash, want) {
+			t.Fatalf("dashboard lacks %s", want)
+		}
+	}
+	// Plain words only: the pages never number the levels of approval.
+	for _, p := range []string{"/", "/security", "/login"} {
+		if page := string(b.do("GET", p, "", nil).body); regexp.MustCompile(`(?i)\btier\b`).MatchString(page) {
+			t.Fatalf("%s says tier", p)
+		}
 	}
 	// A tampered cookie is no session.
 	tampered := *b.cookies[cookieName]
@@ -248,7 +262,7 @@ func TestSignInAndPages(t *testing.T) {
 	if r := b.do("GET", "/", "", nil); r.code != http.StatusSeeOther {
 		t.Fatalf("tampered cookie accepted: %d", r.code)
 	}
-	if r := b.do("POST", "/api/pay", form, []byte("payee=x&amount=1")); r.code != http.StatusForbidden || r.wsCode() != "no_identity" {
+	if r := b.do("POST", "/api/projects/delete", form, []byte("project=atlas")); r.code != http.StatusForbidden || r.wsCode() != "no_identity" {
 		t.Fatalf("gated route without a session: %d %s", r.code, r.body)
 	}
 	b.login("alice")
@@ -317,7 +331,7 @@ func TestSessionCookieFlags(t *testing.T) {
 	}
 }
 
-func TestPayEndToEnd(t *testing.T) {
+func TestDeleteProjectEndToEnd(t *testing.T) {
 	s, events := newServer(t, nil)
 	b := newBrowser(t, s)
 	b.login("alice")
@@ -328,25 +342,29 @@ func TestPayEndToEnd(t *testing.T) {
 		t.Fatalf("credentials: %v", list)
 	}
 
-	body := "payee=Acme+Ltd&amount=5000"
-	c := b.challenge("/api/pay", form, body)
+	body := "project=harbor"
+	c := b.challenge("/api/projects/delete", form, body)
 	sum := c.approval["summary"].(map[string]any)
-	if sum["message"] != "Pay ₹5,000 to Acme Ltd" || sum["risk"] != "payment" || sum["site"] != SiteName {
+	if sum["message"] != "Delete project Harbor permanently" || sum["risk"] != "delete" || sum["site"] != SiteName {
 		t.Fatalf("summary: %v", sum)
 	}
 	fields, _ := json.Marshal(sum["fields"])
-	if string(fields) != `[{"label":"Payee","value":"Acme Ltd"},{"label":"Amount","value":"₹5,000"}]` {
+	if string(fields) != `[{"label":"Project","value":"Harbor"},{"label":"Effect","value":"The project and everything in it is removed; this cannot be undone"}]` {
 		t.Fatalf("fields: %s", fields)
 	}
 	if req := c.approval["required"].(map[string]any); req["tier"] != float64(1) {
 		t.Fatalf("required: %v", req)
 	}
+	// Until the approved retry, nothing is gone.
+	if got := projectIDs(b.state()); got != "atlas harbor juniper" {
+		t.Fatalf("projects before approval: %s", got)
+	}
 	tok := b.approve(c, "passkey", dev)
-	r := b.do("POST", "/api/pay", form, []byte(body), gate.HeaderApproval, tok)
+	r := b.do("POST", "/api/projects/delete", form, []byte(body), gate.HeaderApproval, tok)
 	if r.code != 200 {
 		t.Fatalf("retry: %d %s", r.code, r.body)
 	}
-	want := "Paid ₹5,000 to Acme Ltd — approved with passkey, tier 1"
+	want := "Deleted project Harbor permanently — approved with a passkey on this computer"
 	if r.json()["message"] != want {
 		t.Fatalf("message: %s", r.body)
 	}
@@ -354,57 +372,84 @@ func TestPayEndToEnd(t *testing.T) {
 	if len(st.Log) != 1 || st.Log[0].Text != want {
 		t.Fatalf("log: %+v", st.Log)
 	}
+	if got := projectIDs(st); got != "atlas juniper" {
+		t.Fatalf("projects after the delete: %s", got)
+	}
+	if page := string(b.do("GET", "/", "", nil).body); strings.Contains(page, `label="Delete project Harbor permanently"`) || strings.Contains(page, `value="harbor"`) {
+		t.Fatal("the page still offers the deleted project")
+	}
 	rv := st.Receipt
-	if rv == nil || rv.Tier != 1 || rv.Binding != "verified" || rv.Separation != "none" || rv.Display != "none" || rv.Message != "Pay ₹5,000 to Acme Ltd" {
+	if rv == nil || rv.Tier != 1 || rv.Binding != "verified" || rv.Separation != "none" || rv.Display != "none" || rv.Message != "Delete project Harbor permanently" {
 		t.Fatalf("receipt: %+v", rv)
 	}
 	if !strings.Contains(events.String(), `"event":"wetsign.released"`) {
 		t.Fatal("no release in the audit stream")
 	}
 	// The token is spent: the same request again is refused and logs nothing.
-	if r := b.do("POST", "/api/pay", form, []byte(body), gate.HeaderApproval, tok); r.code != http.StatusForbidden || r.wsCode() != "invalid_approval" {
+	if r := b.do("POST", "/api/projects/delete", form, []byte(body), gate.HeaderApproval, tok); r.code != http.StatusForbidden || r.wsCode() != "invalid_approval" {
 		t.Fatalf("replay: %d %s", r.code, r.body)
 	}
 	if len(b.state().Log) != 1 {
 		t.Fatal("a replay was logged")
 	}
-	// Another person sees nothing of Alice's.
+	// A deleted project cannot be asked about again.
+	if r := b.do("POST", "/api/projects/delete", form, []byte(body)); r.code != http.StatusBadRequest || r.wsCode() != "unreadable_action" {
+		t.Fatalf("deleting a deleted project: %d %s", r.code, r.body)
+	}
+	// Another person sees nothing of Alice's, and still has all three projects.
 	bob := newBrowser(t, s)
 	bob.login("bob")
-	if st := bob.state(); len(st.Log) != 0 || st.Receipt != nil {
-		t.Fatalf("bob sees alice's log: %+v", st)
+	if st := bob.state(); len(st.Log) != 0 || st.Receipt != nil || projectIDs(st) != "atlas harbor juniper" {
+		t.Fatalf("bob sees alice's state: %+v", st)
+	}
+	// Signing in again puts the deleted project back.
+	b.login("alice")
+	if got := projectIDs(b.state()); got != "atlas harbor juniper" {
+		t.Fatalf("projects after signing in again: %s", got)
 	}
 }
 
-func TestAChangedAmountOnRetryIsRefused(t *testing.T) {
+func projectIDs(st stateView) string {
+	ids := make([]string, len(st.Projects))
+	for i, p := range st.Projects {
+		ids[i] = p.ID
+	}
+	return strings.Join(ids, " ")
+}
+
+func TestAChangedProjectOnRetryIsRefused(t *testing.T) {
 	s, _ := newServer(t, nil)
 	b := newBrowser(t, s)
 	b.login("alice")
 	dev := passkey()
 	b.enrol("passkey", dev)
-	c := b.challenge("/api/pay", form, "payee=Acme+Ltd&amount=5000")
+	c := b.challenge("/api/projects/delete", form, "project=harbor")
 	tok := b.approve(c, "passkey", dev)
-	r := b.do("POST", "/api/pay", form, []byte("payee=Acme+Ltd&amount=50000"), gate.HeaderApproval, tok)
+	r := b.do("POST", "/api/projects/delete", form, []byte("project=atlas"), gate.HeaderApproval, tok)
 	if r.code != http.StatusForbidden || r.wsCode() != "action_changed" {
-		t.Fatalf("changed amount: %d %s", r.code, r.body)
+		t.Fatalf("changed project: %d %s", r.code, r.body)
 	}
 	// The approval is void now, for the original request too.
-	if r := b.do("POST", "/api/pay", form, []byte("payee=Acme+Ltd&amount=5000"), gate.HeaderApproval, tok); r.code != http.StatusForbidden {
+	if r := b.do("POST", "/api/projects/delete", form, []byte("project=harbor"), gate.HeaderApproval, tok); r.code != http.StatusForbidden {
 		t.Fatalf("original after tampering: %d %s", r.code, r.body)
 	}
-	if st := b.state(); len(st.Log) != 0 {
+	st := b.state()
+	if len(st.Log) != 0 {
 		t.Fatalf("something was logged: %+v", st.Log)
+	}
+	if got := projectIDs(st); got != "atlas harbor juniper" {
+		t.Fatalf("a project was deleted: %s", got)
 	}
 }
 
-func TestDeleteAccountWithoutHardwareKeysIsRefused(t *testing.T) {
+func TestTransferOwnershipWithoutHardwareKeysIsRefused(t *testing.T) {
 	s, _ := newServer(t, nil)
 	b := newBrowser(t, s)
 	b.login("alice")
 	b.enrol("passkey", passkey())
-	r := b.do("POST", "/api/delete-account", form, nil)
+	r := b.do("POST", "/api/transfer-ownership", form, []byte("member=ben"))
 	if r.code != http.StatusForbidden || r.wsCode() != "no_approver" {
-		t.Fatalf("delete: %d %s", r.code, r.body)
+		t.Fatalf("transfer: %d %s", r.code, r.body)
 	}
 	if strings.Contains(string(b.do("GET", "/.wetsign/x/builtin/credentials", "", nil).body), `"key"`) {
 		t.Fatal("security-key mode offered without roots")
@@ -418,20 +463,29 @@ func TestMalformedBodiesAreRefusedBeforeAnyApproval(t *testing.T) {
 	s, _ := newServer(t, nil)
 	b := newBrowser(t, s)
 	b.login("alice")
+	long := strings.Repeat("a", 64) + "@" + strings.Repeat("b", 30) + ".example"
 	cases := []struct{ path, ctype, body string }{
-		{"/api/pay", form, "payee=Acme&amount=lots"},
-		{"/api/pay", form, "payee=Acme&amount=0"},
-		{"/api/pay", form, "payee=&amount=10"},
-		{"/api/pay", form, "payee=Acme&amount=10&extra=1"},
-		{"/api/pay", form, "payee=Acme&payee=Other&amount=10"},
-		{"/api/pay", "application/json", `{"payee":"Acme","amount":10}`},
-		{"/api/filing", "application/json", `{"form":"GSTR-3B","period":"2026-13","tax":1}`},
-		{"/api/filing", "application/json", `{"form":"XYZ","period":"2026-11","tax":1}`},
-		{"/api/filing", "application/json", `{"form":"GSTR-3B","period":"2026-11","tax":1.5}`},
-		{"/api/filing", "application/json", `{"form":"GSTR-3B","period":"2026-11","tax":1,"x":1}`},
-		{"/api/filing", "application/json", `{"form":"GSTR-3B","period":"2026-11","tax":1}{}`},
-		{"/api/filing", form, `form=GSTR-3B`},
-		{"/api/delete-account", form, "now=yes"},
+		{"/api/projects/delete", form, "project=nowhere"},
+		{"/api/projects/delete", form, "project=Harbor"},
+		{"/api/projects/delete", form, "project="},
+		{"/api/projects/delete", form, "project=harbor&extra=1"},
+		{"/api/projects/delete", form, "project=harbor&project=atlas"},
+		{"/api/projects/delete", form, "project=%zz"},
+		{"/api/projects/delete", "application/json", `{"project":"harbor"}`},
+		{"/api/admins", "application/json", `{"email":"sam","project":"atlas"}`},
+		{"/api/admins", "application/json", `{"email":"sam @example.com","project":"atlas"}`},
+		{"/api/admins", "application/json", "{\"email\":\"sam@example.com\u202e\",\"project\":\"atlas\"}"},
+		{"/api/admins", "application/json", `{"email":"sám@example.com","project":"atlas"}`},
+		{"/api/admins", "application/json", `{"email":"` + long + `","project":"atlas"}`},
+		{"/api/admins", "application/json", `{"email":"sam@example.com","project":"nowhere"}`},
+		{"/api/admins", "application/json", `{"email":"sam@example.com","project":"atlas","role":"owner"}`},
+		{"/api/admins", "application/json", `{"email":"sam@example.com","project":"atlas"}{}`},
+		{"/api/admins", "application/json", `[{"email":"sam@example.com","project":"atlas"}]`},
+		{"/api/admins", form, `email=sam%40example.com&project=atlas`},
+		{"/api/transfer-ownership", form, "member=ben&now=yes"},
+		{"/api/transfer-ownership", form, "member=nobody"},
+		{"/api/transfer-ownership", form, ""},
+		{"/api/transfer-ownership", "application/json", `{"member":"ben"}`},
 	}
 	for _, c := range cases {
 		r := b.do("POST", c.path, c.ctype, []byte(c.body))
@@ -439,9 +493,12 @@ func TestMalformedBodiesAreRefusedBeforeAnyApproval(t *testing.T) {
 			t.Errorf("%s %q: %d %s", c.path, c.body, r.code, r.body)
 		}
 	}
+	if got := projectIDs(b.state()); got != "atlas harbor juniper" {
+		t.Fatalf("a project was deleted: %s", got)
+	}
 }
 
-func TestPhoneFilingEndToEnd(t *testing.T) {
+func TestPhoneAddAdminEndToEnd(t *testing.T) {
 	s, _ := newServer(t, nil)
 	b := newBrowser(t, s)
 	b.login("alice")
@@ -460,17 +517,20 @@ func TestPhoneFilingEndToEnd(t *testing.T) {
 		t.Fatalf("phone enrol finish: %d %s", r.code, r.body)
 	}
 
-	body := `{"form":"GSTR-3B","period":"2026-11","tax":1200}`
-	c := b.challenge("/api/filing", "application/json", body)
+	body := `{"email":"sam@example.com","project":"atlas"}`
+	c := b.challenge("/api/admins", "application/json", body)
 	sum := c.approval["summary"].(map[string]any)
-	if sum["message"] != "Submit GSTR-3B for 2026-11" || sum["risk"] != "submit" {
+	if sum["message"] != "Add sam@example.com as an admin of Atlas" || sum["risk"] != "change" {
 		t.Fatalf("summary: %v", sum)
+	}
+	if req := c.approval["required"].(map[string]any); req["tier"] != float64(3) {
+		t.Fatalf("required: %v", req)
 	}
 	start := b.postJSON("/.wetsign/approvals/"+c.id+"/start", map[string]string{"approver": "phone"})
 	link := start.json()["client"].(map[string]any)["url"].(string)
 	parts := strings.Split(link[strings.Index(link, "#")+1:], ".")
 	view := phone.postJSON("/.wetsign/x/builtin/phone/view", map[string]string{"approval": parts[1], "token": parts[2]})
-	if view.json()["summary"].(map[string]any)["message"] != "Submit GSTR-3B for 2026-11" {
+	if view.json()["summary"].(map[string]any)["message"] != "Add sam@example.com as an admin of Atlas" {
 		t.Fatalf("phone view: %s", view.body)
 	}
 	vo, _ := json.Marshal(view.json()["options"])
@@ -483,8 +543,8 @@ func TestPhoneFilingEndToEnd(t *testing.T) {
 	if status["state"] != "approved" || tok == "" {
 		t.Fatalf("status: %v", status)
 	}
-	r := b.do("POST", "/api/filing", "application/json", []byte(body), gate.HeaderApproval, tok)
-	if r.code != 200 || r.json()["message"] != "Submitted GSTR-3B for 2026-11 — approved with phone, tier 3" {
+	r := b.do("POST", "/api/admins", "application/json", []byte(body), gate.HeaderApproval, tok)
+	if r.code != 200 || r.json()["message"] != "Added sam@example.com as an admin of Atlas — approved with your phone" {
 		t.Fatalf("retry: %d %s", r.code, r.body)
 	}
 	rv := b.state().Receipt
@@ -493,7 +553,7 @@ func TestPhoneFilingEndToEnd(t *testing.T) {
 	}
 }
 
-func TestHardwareKeyDeletesTheAccount(t *testing.T) {
+func TestHardwareKeyTransfersOwnership(t *testing.T) {
 	vendor := softauthn.NewVendor("Good Keys")
 	key := softauthn.NewDevice(origin, softauthn.FlagUP, vendor)
 	s, _ := newServer(t, func(o *Options) {
@@ -502,23 +562,30 @@ func TestHardwareKeyDeletesTheAccount(t *testing.T) {
 	})
 	b := newBrowser(t, s)
 	b.login("alice")
+	if page := string(b.do("GET", "/", "", nil).body); strings.Contains(page, "No security key can be set up in this demo") {
+		t.Fatal("the no-key note is shown with hardware keys")
+	}
 	// A passkey cannot reach this route, whatever it is.
 	b.enrol("passkey", passkey())
-	c := b.challenge("/api/delete-account", form, "")
+	c := b.challenge("/api/transfer-ownership", form, "member=ben")
 	for _, ap := range c.approval["approvers"].([]any) {
 		if ap.(map[string]any)["id"] == "passkey" {
 			t.Fatal("a passkey was offered for the verified tier")
 		}
 	}
 	b.enrol("key", key)
-	c = b.challenge("/api/delete-account", form, "")
+	c = b.challenge("/api/transfer-ownership", form, "member=ben")
+	sum := c.approval["summary"].(map[string]any)
+	if sum["message"] != "Transfer ownership of alice's workspace to Ben" || sum["risk"] != "change" {
+		t.Fatalf("summary: %v", sum)
+	}
 	tok := b.approve(c, "security-key", key)
-	r := b.do("POST", "/api/delete-account", form, nil, gate.HeaderApproval, tok)
+	r := b.do("POST", "/api/transfer-ownership", form, []byte("member=ben"), gate.HeaderApproval, tok)
 	if r.code != 200 {
-		t.Fatalf("delete: %d %s", r.code, r.body)
+		t.Fatalf("transfer: %d %s", r.code, r.body)
 	}
 	rv := b.state().Receipt
-	if rv.Tier != 2 || rv.Separation != "verified" || rv.Message != "Delete account permanently" {
+	if rv.Tier != 2 || rv.Separation != "verified" || rv.Message != "Transfer ownership of alice's workspace to Ben" {
 		t.Fatalf("key receipt: %+v", rv)
 	}
 	// An unattested key is not a hardware key.
@@ -554,7 +621,7 @@ func TestCoolDownSetting(t *testing.T) {
 	}
 	dev := passkey()
 	b.enrol("passkey", dev)
-	c := b.challenge("/api/pay", form, "payee=Acme&amount=10")
+	c := b.challenge("/api/projects/delete", form, "project=atlas")
 	r := b.postJSON("/.wetsign/approvals/"+c.id+"/start", map[string]string{"approver": "passkey"})
 	if r.wsCode() != "cooling_down" {
 		t.Fatalf("approved inside the cool-down: %d %s", r.code, r.body)
@@ -585,10 +652,15 @@ func TestRunFlags(t *testing.T) {
 	}
 }
 
-func TestRupees(t *testing.T) {
-	for n, want := range map[int64]string{1: "₹1", 999: "₹999", 1000: "₹1,000", 5000: "₹5,000", 100000: "₹1,00,000", 12345678: "₹1,23,45,678"} {
-		if got := rupees(n); got != want {
-			t.Errorf("%d: %s, want %s", n, got, want)
+func TestEmailShape(t *testing.T) {
+	for e, ok := range map[string]bool{
+		"sam@example.com": true, "sam.lee+ops@mail.example.co": true, "a@b.c": true,
+		"sam": false, "@example.com": false, "sam@": false, "sam@example": false, "sam@@example.com": false,
+		"sam lee@example.com": false, "sam@exa mple.com": false, "sám@example.com": false, "sam@example.com\n": false,
+		"<sam>@example.com": false, "sam@example..com": false,
+	} {
+		if got := emailShape.MatchString(e); got != ok {
+			t.Errorf("%q: %v, want %v", e, got, ok)
 		}
 	}
 }

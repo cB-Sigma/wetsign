@@ -110,12 +110,12 @@ session would try:
 ## Protecting a route
 
 ```js
-app.post('/api/pay', wetsign.guard({
+app.post('/api/admins', wetsign.guard({
   tier: 3,
-  risk: 'payment',
-  message: (req) => `Pay ₹${req.body.amount} to ${req.body.payee}`,
-  fields: (req) => ({ 'From account': req.body.account }),
-}), payHandler);
+  risk: 'change',
+  message: (req) => `Add ${req.body.email} as an admin of ${req.body.project}`,
+  fields: (req) => ({ Email: req.body.email, Role: 'Admin' }),
+}), addAdmin);
 ```
 
 | Option | What it is |
@@ -183,8 +183,8 @@ Every request let through this way is recorded (audit event `wetsign.passed`, wi
 
 > **Honestly:** this is a filter against ordinary agents and scripts, not a guarantee. What the page reports can be
 > forged by anything that runs its own code in the page or calls your API directly, and a careful agent can imitate
-> a person. Keep the default `when: 'always'` for any action where a miss is not acceptable, such as payments,
-> deletes and changes to who can sign in.
+> a person. Keep the default `when: 'always'` for any action where a miss is not acceptable, such as deleting
+> a project or changing who can sign in.
 
 ### With the CAPTCHA you already run (experimental)
 

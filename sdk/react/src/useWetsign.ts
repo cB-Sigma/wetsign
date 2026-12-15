@@ -124,7 +124,7 @@ async function send(
  * ```tsx
  * const { fetch, pending, error } = useWetsign();
  * // or, with the CAPTCHA the page already runs: useWetsign({ captcha: () => turnstile.getResponse() })
- * await fetch('/api/filings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+ * await fetch('/api/admins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
  * ```
  */
 export function useWetsign(options: UseWetsignOptions = {}): UseWetsign {

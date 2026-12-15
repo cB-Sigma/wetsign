@@ -3,7 +3,7 @@
 //	wetsign proxy -config wetsign.yaml        the gate is the reverse proxy in front of the application
 //	wetsign authorizer -config wetsign.yaml   Envoy or Traefik consult the gate
 //	wetsign engine -config -                  the gate as a local service, started by a library (the Node module)
-//	wetsign demo                              a small portal to try it on
+//	wetsign demo                              Driftwood, a small pretend product to try it on
 //	wetsign keygen -out key.pem               an Ed25519 key for receipts or signed hops
 //	wetsign verify-receipt -keys URL|file     checks a receipt read from standard input
 //	wetsign version

@@ -27,7 +27,7 @@ type Field struct {
 // is covered by the action digest, so the text that was approved cannot be swapped for another.
 type Summary struct {
 	// Message is the plain, risk-worded name of the action, used as the accessible name of the button that starts it
-	// and as the heading of the approval: "Pay ₹5,000 to Acme Ltd", "Delete account permanently".
+	// and as the heading of the approval: "Delete project Harbor permanently", "Add sam@example.com as an admin".
 	Message string `json:"message"`
 	// Risk classifies the action: payment, delete, sign, submit, change or other.
 	Risk string `json:"risk"`

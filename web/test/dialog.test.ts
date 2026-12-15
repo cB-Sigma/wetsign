@@ -7,7 +7,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const VERB = 'Pay ₹5,000 to Acme Ltd';
+const VERB = 'Delete project Harbor permanently';
 
 const otpStart = (over: Record<string, unknown> = {}) =>
   json(200, { approver: 'otp', client: { message: 'Enter the code sent to the phone ending ••••••••10', input: 'code', digits: 6, ref: '3fa9c1', ...over } });

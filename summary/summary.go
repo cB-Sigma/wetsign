@@ -107,7 +107,7 @@ func parse(name, text string) (*template.Template, error) {
 // request with PathValue.
 func Compile(t Template, wildcards ...string) (*Compiled, error) {
 	if strings.TrimSpace(t.Message) == "" {
-		return nil, errors.New("summary: a message is required, in the action's own words (\"Pay {{.form.amount}} to {{.form.payee}}\")")
+		return nil, errors.New("summary: a message is required, in the action's own words (\"Delete project {{.path.id}} permanently\")")
 	}
 	c := &Compiled{risk: t.Risk, wild: wildcards, anyBody: t.AllowUnshownBody}
 	var err error

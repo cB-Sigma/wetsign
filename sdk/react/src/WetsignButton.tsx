@@ -26,7 +26,7 @@ function warnLabel(label: string): void {
     problem === 'missing'
       ? '<WetsignButton> needs a label: the plain name of the action and its risk, such as "Delete account permanently".'
       : `<WetsignButton> label "${trimmed}" does not say what the button does. Name the action and its risk, such as ` +
-          '"Submit GSTR-3B for November 2026" or "Delete account permanently". Screen readers, and software acting ' +
+          '"Add sam@example.com as an admin of Atlas" or "Delete account permanently". Screen readers, and software acting ' +
           'for a person, read this name to decide how careful to be.',
   );
 }
@@ -56,11 +56,11 @@ export interface WetsignButtonProps extends Omit<ButtonHTMLAttributes<HTMLButton
   /** Extra request headers. */
   headers?: HeadersInit;
   /**
-   * Required. The plain name of the action, including its risk: "Submit GSTR-3B for November 2026", "Delete
+   * Required. The plain name of the action, including its risk: "Add sam@example.com as an admin of Atlas", "Delete
    * account permanently". It is the button's text (unless you give children) and always its accessible name.
    */
   label: string;
-  /** A short word for the kind of risk ("submit", "delete", "payment"). Set as data-wetsign-risk. */
+  /** A short word for the kind of risk ("delete", "change", "sign"). Set as data-wetsign-risk. */
   risk?: string;
   /** What the button shows while the action is waiting. Defaults to "Waiting for your approval…". */
   pendingLabel?: ReactNode;

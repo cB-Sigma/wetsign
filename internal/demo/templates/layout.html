@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{{.Title}} · Seva demo portal</title>
+<title>{{.Title}} · Driftwood demo</title>
 <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
@@ -12,7 +12,7 @@
 <header class="top">
   <div class="brand">
     <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 2v28M2 16h28M6.1 6.1l19.8 19.8M25.9 6.1 6.1 25.9" stroke="currentColor" stroke-width="1"/></svg>
-    <span>Seva demo portal</span>
+    <span>Driftwood <span class="tag">demo</span></span>
   </div>
   {{if .User}}
   <nav aria-label="Main">
@@ -31,7 +31,7 @@
 {{template "content" .}}
 </main>
 <footer>
-  <p>A fake portal that shows wetsign: a fresh human approval, bound to the exact action, before a payment, a filing or a deletion goes through. Nothing here is real.</p>
+  <p>Driftwood is a pretend product that shows wetsign: a fresh approval by a person, bound to the exact action, before a project is deleted, an admin is added or the workspace changes hands. Nothing here is real.</p>
 </footer>
 <script src="{{.Prefix}}wetsign.js"></script>
 <script src="/static/app.js"></script>

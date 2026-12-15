@@ -18,7 +18,7 @@ describe('server rendering', () => {
     expect(typeof (globalThis as { HTMLElement?: unknown }).HTMLElement).toBe('undefined');
     const html = renderToString(
       <WetsignProvider endpoint="/approvals/">
-        <WetsignButton action="/api/filings" label="Submit GSTR-3B for November 2026" />
+        <WetsignButton action="/api/admins" label="Add sam@example.com as an admin of Atlas" />
         <WetsignEnroll signInUrl="/login" className="card" />
         <WetsignGuard hold ask trapPrompt="Play one round first.">
           <button>Delete project permanently</button>
@@ -26,7 +26,7 @@ describe('server rendering', () => {
       </WetsignProvider>,
     );
     expect(html).toContain('<wetsign-guard trap-prompt="Play one round first." hold="" ask="" endpoint="/approvals/"><button>Delete project permanently</button></wetsign-guard>');
-    expect(html).toContain('aria-label="Submit GSTR-3B for November 2026"');
+    expect(html).toContain('aria-label="Add sam@example.com as an admin of Atlas"');
     expect(html).toContain('<wetsign-enroll endpoint="/approvals/" sign-in-url="/login" class="card"></wetsign-enroll>');
   });
 

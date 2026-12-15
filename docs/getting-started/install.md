@@ -44,7 +44,7 @@ go install github.com/cB-Sigma/wetsign/cmd/wetsign@v0.1.0
 | `wetsign proxy -config FILE` | runs the gate as the reverse proxy in front of the application ([in-path mode](../how-it-works/deployment-modes.md)) |
 | `wetsign authorizer -config FILE` | runs the gate as Envoy's or Traefik's external authorizer |
 | `wetsign engine -config -` | the local helper the Node module starts for you; not run by hand ([engine](../how-it-works/deployment-modes.md#the-node-module-engine)) |
-| `wetsign demo` | runs a small fake portal to try it on ([quick start](quickstart.md)) |
+| `wetsign demo` | runs Driftwood, a small pretend product, to try it on ([quick start](quickstart.md)) |
 | `wetsign keygen -out FILE` | writes a new Ed25519 private key (PKCS#8 PEM, owner-only) for `receipts.key_file` or `hop_key_file` |
 | `wetsign verify-receipt -keys URL\|FILE` | checks a receipt read from standard input against the gate's keys ([receipts](../integrations/receipts.md)) |
 | `wetsign version` | prints the version |

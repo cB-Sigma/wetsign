@@ -1,8 +1,9 @@
-// Package demo is the Seva demo portal: a small, fake state portal that runs the wetsign gate with the built-in
-// approver, so the whole flow (sign-in, enrolment, approval, retry, receipt) can be tried in a browser.
+// Package demo is the Driftwood demo: a small, pretend project-settings product that runs the wetsign gate with the
+// built-in approver, so the whole flow (sign-in, enrolment, approval, retry, receipt) can be tried in a browser. Its
+// three protected actions are deleting a project, adding an admin and transferring ownership of the workspace.
 //
 // It uses only the standard library and wetsign's own packages. Its sign-in has no password: it stands in for
-// whatever sign-in a real portal already runs.
+// whatever sign-in a real product already runs.
 package demo
 
 import (
@@ -24,9 +25,9 @@ import (
 	"github.com/cB-Sigma/wetsign/audit"
 )
 
-// Options configure the portal. Run fills them from flags; tests build them directly.
+// Options configure the demo. Run fills them from flags; tests build them directly.
 type Options struct {
-	// Origin is the URL people open the portal at. The WebAuthn relying party ID is its host name.
+	// Origin is the URL people open the demo at. The WebAuthn relying party ID is its host name.
 	Origin string
 	// CoolDown is how long a new credential waits before it can approve. Zero removes the wait (demo only).
 	CoolDown time.Duration
@@ -37,16 +38,16 @@ type Options struct {
 	Audit audit.Sink
 }
 
-// Run is the `demo` subcommand: it parses its flags, serves the portal and returns when interrupted.
+// Run is the `demo` subcommand: it parses its flags, serves the demo and returns when interrupted.
 func Run(args []string) error {
 	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8080", "address to listen on")
-	origin := fs.String("origin", "http://localhost:8080", "URL the portal is opened at; its host name is the WebAuthn relying party ID")
+	origin := fs.String("origin", "http://localhost:8080", "URL the demo is opened at; its host name is the WebAuthn relying party ID")
 	coolDown := fs.Duration("cool-down", 0, "how long a new credential waits before it can approve (0: no wait, demo only; production default 24h)")
 	keyRoots := fs.String("key-roots", "", "PEM file of attestation root certificates of accepted security-key makers (with -key-aaguids)")
 	keyAAGUIDs := fs.String("key-aaguids", "", "comma-separated AAGUIDs of accepted security-key models (with -key-roots)")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: wetsign demo [flags]\n\nRuns the Seva demo portal, a fake state portal protected by wetsign.\n\nFlags:")
+		fmt.Fprintln(fs.Output(), "Usage: wetsign demo [flags]\n\nRuns the Driftwood demo, a pretend project-settings product protected by wetsign.\n\nFlags:")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -100,7 +101,7 @@ func Run(args []string) error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
-	slog.Info("seva demo portal listening", "addr", ln.Addr().String(), "open", srv.origin, "cool_down", opts.CoolDown.String(),
+	slog.Info("driftwood demo listening", "addr", ln.Addr().String(), "open", srv.origin, "cool_down", opts.CoolDown.String(),
 		"hardware_keys", opts.KeyRoots != nil)
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
@@ -111,7 +112,7 @@ func Run(args []string) error {
 		}
 		return err
 	case <-ctx.Done():
-		slog.Info("seva demo portal stopping")
+		slog.Info("driftwood demo stopping")
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		return hs.Shutdown(shut)

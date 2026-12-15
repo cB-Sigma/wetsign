@@ -172,15 +172,15 @@ If no strong enough way to approve is set up, wetsign refuses the action. It nev
 
 Pages without React use one script and the `<wetsign-guard>` element; see the [browser package](web/README.md).
 
-To look around first, there is a small pretend portal:
+To look around first, there is Driftwood, a small pretend project-settings product:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cB-Sigma/wetsign/main/scripts/install.sh | sh
 wetsign demo
 ```
 
-Open <http://localhost:8080>, sign in with any name, add a passkey under **Security**, and try the actions on the
-**Dashboard**.
+Open <http://localhost:8080>, sign in with any name, add a passkey under **Security**, then on the **Dashboard**
+delete a project, add an admin or try to transfer ownership of the workspace.
 
 ## It uses what you already have
 

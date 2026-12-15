@@ -26,19 +26,19 @@ describe('WetsignButton', () => {
     wetsignFetch.mockResolvedValue(json(200, { ok: true }));
     const onSuccess = vi.fn();
     render(
-      <WetsignButton action="/api/filings" json={{ form: 'GSTR-3B', period: 'November 2026' }} label="Submit GSTR-3B for November 2026" risk="submit" onSuccess={onSuccess} className="primary" />,
+      <WetsignButton action="/api/admins" json={{ email: 'sam@example.com', project: 'atlas' }} label="Add sam@example.com as an admin of Atlas" risk="change" onSuccess={onSuccess} className="primary" />,
     );
-    const b = screen.getByRole('button', { name: 'Submit GSTR-3B for November 2026' });
+    const b = screen.getByRole('button', { name: 'Add sam@example.com as an admin of Atlas' });
     expect(b.getAttribute('type')).toBe('button');
-    expect(b.textContent).toBe('Submit GSTR-3B for November 2026');
-    expect(b.getAttribute('data-wetsign-risk')).toBe('submit');
+    expect(b.textContent).toBe('Add sam@example.com as an admin of Atlas');
+    expect(b.getAttribute('data-wetsign-risk')).toBe('change');
     expect(b.className).toBe('primary');
     fireEvent.click(b);
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     const [url, init] = wetsignFetch.mock.calls[0];
-    expect(url).toBe('/api/filings');
+    expect(url).toBe('/api/admins');
     expect(init?.method).toBe('POST');
-    expect(init?.body).toBe('{"form":"GSTR-3B","period":"November 2026"}');
+    expect(init?.body).toBe('{"email":"sam@example.com","project":"atlas"}');
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
   });
 
@@ -76,7 +76,7 @@ describe('WetsignButton', () => {
 
   it('reports a cancelled approval, a refusal and an error response through onError', async () => {
     const onError = vi.fn();
-    render(<WetsignButton action="/api/filings" label="Submit GSTR-3B for November 2026" onError={onError} />);
+    render(<WetsignButton action="/api/admins" label="Add sam@example.com as an admin of Atlas" onError={onError} />);
     const b = screen.getByRole('button');
     wetsignFetch.mockRejectedValueOnce(new ForeignError('cancelled', 'Cancelled.'));
     fireEvent.click(b);
@@ -86,13 +86,13 @@ describe('WetsignButton', () => {
     fireEvent.click(b);
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
     expect(onError.mock.calls[1][0].code).toBe('denied');
-    wetsignFetch.mockResolvedValueOnce(json(500, { detail: 'The filing service is down.' }));
+    wetsignFetch.mockResolvedValueOnce(json(500, { detail: 'The member service is down.' }));
     fireEvent.click(b);
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(3));
     const e = onError.mock.calls[2][0] as WetsignError;
     expect(e).toBeInstanceOf(WetsignError);
     expect(e.code).toBe('http_500');
-    expect(e.detail).toBe('The filing service is down.');
+    expect(e.detail).toBe('The member service is down.');
   });
 
   it('lets onClick stop the request', () => {
@@ -113,7 +113,7 @@ describe('WetsignButton', () => {
   });
 
   it('does not warn about a risk-worded label', () => {
-    render(<WetsignButton action="/x" label="Submit GSTR-3B for November 2026" />);
+    render(<WetsignButton action="/x" label="Add sam@example.com as an admin of Atlas" />);
     expect(console.warn).not.toHaveBeenCalled();
   });
 

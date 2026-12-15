@@ -22,7 +22,7 @@ function server() {
     }
     if (c.url.endsWith('/approvals/ap1/complete')) return json(200, { state: 'approved', retry_token: 'tok123' });
     if (c.url.endsWith('/approvals/ap1') && c.method === 'DELETE') return new Response(null, { status: 204 });
-    if (c.url === '/api/filings') return c.headers.has('Wetsign-Approval') ? json(200, { reference: 'ARN-1' }) : challenge();
+    if (c.url === '/api/admins') return c.headers.has('Wetsign-Approval') ? json(200, { member: 'sam@example.com' }) : challenge();
     return json(404, {});
   });
   return { f: f as unknown as typeof fetch, calls };
@@ -40,18 +40,18 @@ function stubPasskey() {
   Object.defineProperty(navigator, 'credentials', { value: { get: vi.fn(async () => assertion), create: vi.fn() }, configurable: true });
 }
 
-function Filing() {
+function AddAdmin() {
   const { fetch, pending, waiting, error } = useWetsign();
   return (
     <div>
       <button
         disabled={pending}
         onClick={async () => {
-          const res = await fetch('/api/filings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"period":"November 2026"}' }).catch(() => null);
+          const res = await fetch('/api/admins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"email":"sam@example.com"}' }).catch(() => null);
           if (res) document.title = 'done ' + res.status;
         }}
       >
-        Submit GSTR-3B for November 2026
+        Add sam@example.com as an admin of Atlas
       </button>
       <p role="status">{waiting ? 'Waiting for your approval…' : pending ? 'Sending…' : error ? error.code : ''}</p>
     </div>
@@ -70,10 +70,10 @@ describe('with the real browser package', () => {
     const { f, calls } = server();
     render(
       <WetsignProvider fetch={f}>
-        <Filing />
+        <AddAdmin />
       </WetsignProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Submit GSTR-3B for November 2026' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add sam@example.com as an admin of Atlas' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Waiting for your approval…'));
     const root = await vi.waitFor(
       () => {
@@ -83,12 +83,12 @@ describe('with the real browser package', () => {
       },
       { timeout: 3000, interval: 10 },
     );
-    expect(root.textContent).toContain('Submit GSTR-3B for November 2026');
+    expect(root.textContent).toContain('Add sam@example.com as an admin of Atlas');
     const approve = Array.from(root.querySelectorAll('button')).find((b) => /^Approve with /.test(b.textContent || ''));
     expect(approve, 'an "Approve with …" button').toBeDefined();
     approve!.click();
     await waitFor(() => expect(document.title).toBe('done 200'), { timeout: 3000 });
-    const sends = calls.filter((c) => c.url === '/api/filings');
+    const sends = calls.filter((c) => c.url === '/api/admins');
     expect(sends).toHaveLength(2);
     expect(sends[1].headers.get('Wetsign-Approval')).toBe('tok123');
     expect(document.querySelector('wetsign-dialog')).toBeNull();
@@ -99,10 +99,10 @@ describe('with the real browser package', () => {
     const { f, calls } = server();
     render(
       <WetsignProvider fetch={f}>
-        <Filing />
+        <AddAdmin />
       </WetsignProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Submit GSTR-3B for November 2026' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add sam@example.com as an admin of Atlas' }));
     const root = await vi.waitFor(
       () => {
         const r = document.querySelector('wetsign-dialog')?.shadowRoot;
@@ -115,7 +115,7 @@ describe('with the real browser package', () => {
     expect(cancel, 'a "Cancel" button').toBeDefined();
     cancel!.click();
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('cancelled'));
-    expect(calls.filter((c) => c.url === '/api/filings')).toHaveLength(1);
+    expect(calls.filter((c) => c.url === '/api/admins')).toHaveLength(1);
     expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
   });
 
@@ -125,10 +125,10 @@ describe('with the real browser package', () => {
     const captcha = vi.fn(async () => 'turnstile-token');
     render(
       <WetsignProvider fetch={f} captcha={captcha}>
-        <Filing />
+        <AddAdmin />
       </WetsignProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Submit GSTR-3B for November 2026' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add sam@example.com as an admin of Atlas' }));
     const root = await vi.waitFor(
       () => {
         const r = document.querySelector('wetsign-dialog')?.shadowRoot;
@@ -139,7 +139,7 @@ describe('with the real browser package', () => {
     );
     Array.from(root.querySelectorAll('button')).find((b) => /^Approve with /.test(b.textContent || ''))!.click();
     await waitFor(() => expect(document.title).toBe('done 200'), { timeout: 3000 });
-    const sends = calls.filter((c) => c.url === '/api/filings');
+    const sends = calls.filter((c) => c.url === '/api/admins');
     expect(sends.map((c) => c.headers.get('Wetsign-Captcha'))).toEqual(['turnstile-token', null]);
     expect(captcha).toHaveBeenCalledTimes(1);
   });

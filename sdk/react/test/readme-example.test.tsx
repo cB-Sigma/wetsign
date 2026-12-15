@@ -13,36 +13,36 @@ import { WetsignProvider, useWetsign } from '../src/index.js';
 export function App() {
   return (
     <WetsignProvider enrollUrl="/settings/approvals">
-      <FileReturn />
+      <AddAdmin />
     </WetsignProvider>
   );
 }
 
-function FileReturn() {
+function AddAdmin() {
   const { fetch, pending, waiting, error } = useWetsign();
   const [result, setResult] = useState('');
 
   async function submit() {
     setResult('');
     try {
-      const res = await fetch('/api/filings', {
+      const res = await fetch('/api/admins', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ form: 'GSTR-3B', period: 'November 2026' }),
+        body: JSON.stringify({ email: 'sam@example.com', project: 'atlas' }),
       });
-      setResult(res.ok ? 'Submitted.' : `The server said no (${res.status}).`);
+      setResult(res.ok ? 'Added.' : `The server said no (${res.status}).`);
     } catch {
-      // Not submitted: `error` says why.
+      // Not added: `error` says why.
     }
   }
 
   return (
     <div>
       <button onClick={submit} disabled={pending}>
-        {waiting ? 'Waiting for your approval…' : pending ? 'Sending…' : 'Submit GSTR-3B for November 2026'}
+        {waiting ? 'Waiting for your approval…' : pending ? 'Sending…' : 'Add sam@example.com as an admin of Atlas'}
       </button>
-      {error?.code === 'cancelled' && <p>You cancelled. Nothing was submitted.</p>}
-      {error && error.code !== 'cancelled' && <p role="alert">Not submitted: {error.detail}</p>}
+      {error?.code === 'cancelled' && <p>You cancelled. Nothing was changed.</p>}
+      {error && error.code !== 'cancelled' && <p role="alert">Not added: {error.detail}</p>}
       {result && <p>{result}</p>}
     </div>
   );
@@ -64,7 +64,7 @@ describe('the README example', () => {
     await waitFor(() => expect(b.disabled).toBe(true));
     expect(b.textContent).toBe('Sending…');
     await act(async () => d.resolve(json(200, {})));
-    expect(screen.getByText('Submitted.')).toBeTruthy();
+    expect(screen.getByText('Added.')).toBeTruthy();
     expect(wetsignFetch.mock.calls[0][2]?.enrollUrl).toBe('/settings/approvals');
   });
 
@@ -72,9 +72,9 @@ describe('the README example', () => {
     render(<App />);
     wetsignFetch.mockRejectedValueOnce(new ForeignError('cancelled', 'Cancelled.'));
     fireEvent.click(screen.getByRole('button'));
-    expect(await screen.findByText('You cancelled. Nothing was submitted.')).toBeTruthy();
+    expect(await screen.findByText('You cancelled. Nothing was changed.')).toBeTruthy();
     wetsignFetch.mockRejectedValueOnce(new ForeignError('action_changed', 'The action changed after it was approved.', 403));
     fireEvent.click(screen.getByRole('button'));
-    expect((await screen.findByRole('alert')).textContent).toBe('Not submitted: The action changed after it was approved.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Not added: The action changed after it was approved.');
   });
 });

@@ -81,7 +81,7 @@ become numbers). The element dispatches bubbling `wetsign-success` (`detail.resp
 The submit carries the page's observations (`evidence="off"` on the element switches that off), and a refusal from
 the gate, before or after an approval, becomes `wetsign-refused`.
 
-`label` is required: the plain, risk-worded name of the action ("Delete account permanently", "Submit GST filing").
+`label` is required: the plain, risk-worded name of the action ("Delete project Harbor permanently", "Add sam@example.com as an admin").
 It becomes the submit button's accessible name (and its text when the button is empty), so that anyone reading the
 page, or software acting for someone, sees what the button really does. A missing or generic label ("Submit",
 "OK", "Continue", ...) logs a warning and sets `data-wetsign-warning`. `risk` is copied to `data-wetsign-risk`.
@@ -179,8 +179,8 @@ mouse and keyboard; such an agent produces a real person's input shapes.
 
 The approval dialog `wetsignFetch` opens: a native modal `<dialog>` in a shadow root. It shows only what the server
 sent, always as text: the site, the action as the heading, its fields, the tier required in words, the line "This
-step must be completed by a person.", one button per way of approving ("Approve with passkey: Pay ₹5,000 to Acme
-Ltd"), a countdown and "Cancel: do nothing". Escape cancels.
+step must be completed by a person.", one button per way of approving ("Approve with passkey: Delete
+project Harbor permanently"), a countdown and "Cancel: do nothing". Escape cancels.
 
 What the dialog shows after the person picks a way of approving depends on what the server's `start` answer asks
 for, not only on the approver's kind:
