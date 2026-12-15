@@ -89,3 +89,10 @@ gate payments must label it so; a payment without a readable amount is treated a
 `TestIntegrationOPA` in `policy/opa` loads this file into OPA 1.23.2 (`openpolicyagent/opa:latest`) in a local
 container and checks the raise, deny and allow cases, an undefined document and a stopped server. Run it with
 `WETSIGN_INTEGRATION=1 go test -count=1 -run Integration ./policy/...`.
+
+## The field the policy reads
+
+The example policy reads the payment amount from a summary field labelled `amount` that holds a plain number.
+`examples/config/proxy.yaml` labels its field `Amount` and prefixes the value with "₹", for people to read. Used
+together as they are, the policy cannot read the amount and treats every payment as large. Add a field for the
+policy to the route, for example `{label: amount, value: "{{.form.amount}}"}`.

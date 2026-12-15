@@ -26,8 +26,10 @@ type Options struct {
 	Keys []receipt.JWK
 	// MaxAge bounds the age of the signature. Default 60 seconds.
 	MaxAge time.Duration
-	// Seen, when set, is asked to remember a receipt ID; it returns false for one it has seen. The gate releases
-	// an action once, and this lets the application refuse a captured request sent again.
+	// Seen is asked to remember a receipt ID; it returns false for one it has seen. The gate releases an action
+	// once, and this is what lets the application refuse a captured request sent again. Without it, a request
+	// captured between the gate and the application can be replayed until the signature expires: set it unless
+	// that hop is private.
 	Seen func(receiptID string, until time.Time) bool
 	Now  func() time.Time
 }
@@ -41,6 +43,9 @@ func Verify(r *http.Request, body []byte, o Options) (*receipt.Receipt, error) {
 	required := []string{"@method", "@authority", "@path", "@query", "content-digest", "wetsign-receipt"}
 	if r.Header.Get("Content-Type") != "" {
 		required = append(required, "content-type")
+	}
+	if r.Header.Get("Content-Encoding") != "" {
+		required = append(required, "content-encoding")
 	}
 	v, err := httpsig.Verify(r, body, httpsig.VerifyOptions{
 		Required: required, Tag: "wetsign-release", MaxAge: o.MaxAge, Now: o.Now,
@@ -76,10 +81,20 @@ func Verify(r *http.Request, body []byte, o Options) (*receipt.Receipt, error) {
 		return nil, errors.New("release: the receipt is for a different request")
 	case a.ContentDigest != httpsig.ContentDigest(body), a.ContentLength != int64(len(body)):
 		return nil, errors.New("release: the receipt is for a different body")
-	case a.ContentType != r.Header.Get("Content-Type"):
-		return nil, errors.New("release: the receipt is for a different content type")
+	case a.ContentType != r.Header.Get("Content-Type"), a.ContentEncoding != r.Header.Get("Content-Encoding"):
+		return nil, errors.New("release: the receipt is for a different content type or encoding")
 	case v.Nonce != rc.ID:
 		return nil, errors.New("release: the signature and the receipt do not belong together")
+	}
+	// Bound headers must be covered by the signature and equal to what the receipt records.
+	covered := map[string]bool{}
+	for _, c := range v.Components {
+		covered[c] = true
+	}
+	for _, h := range a.Headers {
+		if strings.Join(r.Header.Values(h.Name), ", ") != h.Value || (h.Value != "" && !covered[h.Name]) {
+			return nil, errors.New("release: a bound header differs from the receipt")
+		}
 	}
 	if age := now.Unix() - rc.Times.Released; age > 120 || age < -60 {
 		return nil, errors.New("release: the receipt is not fresh")

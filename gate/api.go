@@ -55,6 +55,8 @@ type Release struct {
 	Query           string // raw query
 	ContentType     string
 	ContentEncoding string
+	// Headers are the bound request headers, from the stored action.
+	Headers []Field
 	// Body is the stored body. It is nil in authorizer mode, where the proxy forwards the bytes itself and the
 	// gate has only compared digests.
 	Body []byte
@@ -174,7 +176,7 @@ func (g *Gate) Check(r *http.Request, route Route, body []byte) (*Release, *Deni
 	a := rel.approval
 	return &Release{
 		Method: a.Action.Method, Host: a.Action.Host, Path: a.Action.Path, Query: a.Action.Query,
-		ContentType: a.Action.ContentType, ContentEncoding: a.Action.ContentEncoding, Body: a.Body,
+		ContentType: a.Action.ContentType, ContentEncoding: a.Action.ContentEncoding, Body: a.Body, Headers: a.Action.Headers,
 		Receipt: rel.receipt, Claims: rel.claims,
 	}, nil
 }
@@ -212,6 +214,11 @@ func Released(ctx context.Context) *Release {
 func (g *Gate) Guard(route Route) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// An authorizer-mode gate keeps no body, so it has no stored copy to hand a handler.
+			if g.cfg.Mode == ModeAuthorizer {
+				g.denial(refuse(http.StatusForbidden, "misconfigured", "this gate is built for authorizer mode and cannot run a handler")).Write(w)
+				return
+			}
 			body, den := g.ReadBody(w, r)
 			if den != nil {
 				den.Write(w)
@@ -242,6 +249,10 @@ func (rel *Release) Request(retry *http.Request) *http.Request {
 	out.URL = &u
 	out.RequestURI = ""
 	out.Header.Del(HeaderApproval)
+	StripOverrides(out.Header)
+	for _, h := range rel.Headers {
+		setOrDel(out.Header, h.Label, h.Value)
+	}
 	setOrDel(out.Header, "Content-Type", rel.ContentType)
 	setOrDel(out.Header, "Content-Encoding", rel.ContentEncoding)
 	out.Header.Set(HeaderReceipt, rel.Receipt)
@@ -252,6 +263,25 @@ func (rel *Release) Request(retry *http.Request) *http.Request {
 	out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(rel.Body)), nil }
 	out.Form, out.PostForm, out.MultipartForm = nil, nil, nil
 	return out
+}
+
+// overrides are headers with which a client asks the application to treat a request as another method or
+// another URL. They are removed from everything the gate passes on, under any spelling: CGI, WSGI, Rack and PHP
+// read X_HTTP_METHOD_OVERRIDE as the same header as X-HTTP-Method-Override.
+var overrides = map[string]bool{
+	"x-http-method-override": true, "x-http-method": true, "x-method-override": true,
+	"x-original-url": true, "x-rewrite-url": true, "x-original-uri": true, "x-forwarded-uri": true, "x-forwarded-method": true,
+}
+
+// StripOverrides removes method- and URL-override headers, and any header whose name contains an underscore
+// (which servers fold onto the dashed name).
+func StripOverrides(h http.Header) {
+	for name := range h {
+		l := strings.ToLower(name)
+		if strings.Contains(l, "_") || overrides[l] {
+			delete(h, name)
+		}
+	}
 }
 
 func setOrDel(h http.Header, k, v string) {

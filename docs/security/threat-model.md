@@ -74,7 +74,7 @@ an identity provider's step-up is tier 1 unless the operator asserts that its po
 | Replay an old approval | The retry token is consumed atomically; the approval moves to `consumed`. One of any number of concurrent retries wins. |
 | Get approval for a small action, then send a large one | The challenge is a hash of the stored action. On the retry the action is recomputed and compared; a difference voids the approval, and the stored copy is what runs. |
 | Change the summary the human sees | The summary is built on the server from the stored request and is inside the action digest. |
-| Make two parsers disagree (duplicate JSON keys, repeated form fields) so the summary shows one value and the application uses another | The gate binds raw bytes; the summary parser refuses duplicate names and unexpected shapes. In middleware mode the application's own code builds the summary. |
+| Make two parsers disagree (duplicate or case-variant names, a charset parameter, the same name in query and body, an array where a value is expected) so the summary shows one value and the application uses another | The gate binds raw bytes; the summary parser refuses each of these. It cannot know every framework: a parameter the summary does not name is bound but not shown. In middleware mode the application's own code builds the summary, which is why that mode is the strongest. |
 | Use a weaker approver for a stronger route | Each approver's maximum is fixed in code; a result is lowered to it and then compared; no downward fallback. |
 | Tell the gate the approval was stronger than it was | The grade comes from the adapter's code and the gate's cap, not from the browser. |
 | Enrol the agent's own credential inside the session, then approve with it | Enrolment needs a fresh interactive sign-in, and a new credential waits (24 hours by default) before it can approve. |
@@ -84,8 +84,11 @@ an identity provider's step-up is tier 1 unless the operator asserts that its po
 | Call the approval endpoints from another site | State-changing calls need an `Origin` of the site; the approval belongs to its subject. |
 | Reach the application around the proxy | Not stopped by the gate itself. Use network policy or have the application verify the gate's signature and receipt (`release.Verify`). |
 | Reach a gated handler under another spelling of its path (`/API/pay`, `/api//pay`, `/api%2Fpay`, `;params`) | In proxy and authorizer mode such requests are refused, not passed on. Middleware mode has no such gap. |
-| Method override (`X-HTTP-Method-Override`) on an ungated method | The override headers are removed from everything the proxy passes on. A `_method` body parameter is **not** handled: gate every method the application maps onto the action. |
-| Exhaust the human with prompts | Challenges are rate-limited per subject, and failed attempts per approval are bounded. Habituation remains a real limit. |
+| Method override (`X-HTTP-Method-Override`, `X-Original-URL`, under any spelling) on an ungated method | The override headers are removed from everything the gate passes on, in every mode. A `_method` body parameter is **not** handled: gate every method the application maps onto the action. |
+| A method in lower case (`post`), a format suffix (`/api/pay.json`), encoded whitespace | Refused in proxy and authorizer mode. |
+| Swap a header the handler acts on (an account or tenant header) between approval and retry | Only if the route binds it (`bind_headers`). Bound headers are stored, compared and replayed from the stored copy. Headers that are not bound are **not** part of the action. |
+| Complete the phone approver from the desktop's own session | The phone approver accepts a response only from the phone endpoint, which proves the hand-off with a key the page never sees. |
+| Exhaust the human with prompts | Challenges are rate-limited per subject (per replica), and attempts and approver starts per approval are bounded. Habituation remains a real limit. The experimental OTP approver has no budget across approvals: a session can keep asking for new codes at the challenge rate. |
 | Take the gate's store, key, policy engine or audit sink offline to force a bypass | Every failure refuses. |
 
 ## What is not solved

@@ -125,10 +125,14 @@ type Action struct {
 	BodyLength      int64   `json:"body_length"`
 	Subject         string  `json:"subject"` // who the session belongs to, from the adopter's identity source
 	Summary         Summary `json:"summary"`
+	// Headers are the request headers the route binds, in the route's order, each with its lower-case name and its
+	// values joined by ", ". A header that selects what the handler acts on (an account, a tenant) belongs here:
+	// headers that are not bound are taken from the retry and are not part of what was approved.
+	Headers []Field `json:"headers,omitempty"`
 }
 
 // newAction builds the canonical action for a request whose body has been read in full.
-func newAction(r *http.Request, body []byte, subject string, summary Summary) (Action, error) {
+func newAction(r *http.Request, body []byte, subject string, summary Summary, bind []string) (Action, error) {
 	sum, err := summary.normalize()
 	if err != nil {
 		return Action{}, err
@@ -145,8 +149,18 @@ func newAction(r *http.Request, body []byte, subject string, summary Summary) (A
 	if len(ct) > maxHeaderLen || len(ce) > maxHeaderLen || len(r.Header.Values("Content-Type")) > 1 || len(r.Header.Values("Content-Encoding")) > 1 {
 		return Action{}, errors.New("wetsign: content headers cannot be bound")
 	}
+	var bound []Field
+	for _, name := range bind {
+		vals := r.Header.Values(name)
+		v := strings.Join(vals, ", ")
+		if len(v) > maxHeaderLen*4 || strings.ContainsAny(v, "\r\n") {
+			return Action{}, errors.New("wetsign: a bound header cannot be bound")
+		}
+		bound = append(bound, Field{Label: strings.ToLower(name), Value: v})
+	}
 	d := sha256.Sum256(body)
 	return Action{
+		Headers:         bound,
 		Method:          strings.ToUpper(r.Method),
 		Host:            host,
 		Path:            path,
@@ -197,6 +211,11 @@ func (a Action) Digest() []byte {
 	w.str(a.Summary.Site)
 	w.num(uint64(len(a.Summary.Fields)))
 	for _, f := range a.Summary.Fields {
+		w.str(f.Label)
+		w.str(f.Value)
+	}
+	w.num(uint64(len(a.Headers)))
+	for _, f := range a.Headers {
 		w.str(f.Label)
 		w.str(f.Value)
 	}

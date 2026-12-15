@@ -41,16 +41,51 @@ type Template struct {
 	Verb   string  `yaml:"verb" json:"verb"`
 	Risk   string  `yaml:"risk" json:"risk"`
 	Fields []Field `yaml:"fields" json:"fields"`
+	// AllowUnshownBody lets a route whose summary reads nothing from the body accept a body all the same. Without
+	// it such a request is refused: a body the summary cannot show is a parameter the human never sees.
+	AllowUnshownBody bool `yaml:"allow_unshown_body" json:"allow_unshown_body"`
 }
 
 // Compiled is a parsed Template.
 type Compiled struct {
-	verb   *template.Template
-	risk   string
-	fields []compiledField
-	form   bool
-	json   bool
-	wild   []string
+	verb    *template.Template
+	risk    string
+	fields  []compiledField
+	form    bool
+	json    bool
+	wild    []string
+	anyBody bool
+}
+
+// unshowable marks a value that cannot be shown as one plain value. Printing it leaves a marker render refuses.
+type unshowable struct{}
+
+const marker = "\x00wetsign-unshowable\x00"
+
+func (unshowable) String() string { return marker }
+
+var plainNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
+
+// paramName is the only shape of parameter name every parser reads alike. Brackets, dots and spaces are folded
+// or nested by some frameworks and kept by others.
+var paramName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// fold maps a name to the form under which a case-insensitive reader would see it.
+func fold(s string) string { return strings.ToLower(strings.ToUpper(s)) }
+
+// mediaType accepts the bare type, or the type with charset=utf-8 and nothing else. Any other parameter may
+// change how the application decodes the bytes the gate hashed.
+func mediaType(header string) (string, error) {
+	mt, params, err := mime.ParseMediaType(header)
+	if err != nil {
+		return "", errors.New("summary: unreadable Content-Type")
+	}
+	for k, v := range params {
+		if k != "charset" || !strings.EqualFold(v, "utf-8") {
+			return "", errors.New("summary: only charset=utf-8 is accepted on a gated request")
+		}
+	}
+	return mt, nil
 }
 
 type compiledField struct {
@@ -74,7 +109,7 @@ func Compile(t Template, wildcards ...string) (*Compiled, error) {
 	if strings.TrimSpace(t.Verb) == "" {
 		return nil, errors.New("summary: a verb is required, in the action's own words (\"Pay {{.form.amount}} to {{.form.payee}}\")")
 	}
-	c := &Compiled{risk: t.Risk, wild: wildcards}
+	c := &Compiled{risk: t.Risk, wild: wildcards, anyBody: t.AllowUnshownBody}
 	var err error
 	if c.verb, err = parse("verb", t.Verb); err != nil {
 		return nil, fmt.Errorf("summary verb: %w", err)
@@ -111,10 +146,16 @@ func (c *Compiled) Summarize(r *http.Request, body []byte) (gate.Summary, error)
 		return gate.Summary{}, fmt.Errorf("query: %w", err)
 	}
 	data["query"] = q
-	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	mt := ""
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		if mt, err = mediaType(ct); err != nil {
+			return gate.Summary{}, err
+		}
+	}
 	if r.Header.Get("Content-Encoding") != "" && (c.form || c.json) {
 		return gate.Summary{}, errors.New("summary: an encoded body cannot be read for a summary")
 	}
+	top := map[string]bool{} // names the body carries at its top level, folded
 	switch {
 	case c.form:
 		if mt != "application/x-www-form-urlencoded" {
@@ -125,6 +166,9 @@ func (c *Compiled) Summarize(r *http.Request, body []byte) (gate.Summary, error)
 			return gate.Summary{}, fmt.Errorf("form: %w", err)
 		}
 		data["form"] = f
+		for k := range f {
+			top[fold(k)] = true
+		}
 	case c.json:
 		if mt != "application/json" {
 			return gate.Summary{}, errors.New("summary: this route expects a JSON body")
@@ -134,6 +178,19 @@ func (c *Compiled) Summarize(r *http.Request, body []byte) (gate.Summary, error)
 			return gate.Summary{}, err
 		}
 		data["json"] = obj
+		for k := range obj {
+			top[fold(k)] = true
+		}
+	default:
+		if len(body) > 0 && !c.anyBody {
+			return gate.Summary{}, errors.New("summary: this route's summary shows nothing from the body, so a body is refused")
+		}
+	}
+	// A name in both the query and the body is read from one by some frameworks and from the other by others.
+	for k := range q {
+		if top[fold(k)] {
+			return gate.Summary{}, fmt.Errorf("summary: %q is in both the query and the body", k)
+		}
 	}
 	out := gate.Summary{Risk: c.risk}
 	if out.Verb, err = render(c.verb, data); err != nil {
@@ -156,7 +213,7 @@ func render(t *template.Template, data any) (string, error) {
 	}
 	s := b.String()
 	// text/template prints a missing map member of a nested lookup as "<no value>" in some shapes; never show it.
-	if strings.Contains(s, "<no value>") || strings.Contains(s, "<nil>") || strings.Contains(s, "map[") {
+	if strings.Contains(s, marker) || strings.Contains(s, "<no value>") || strings.Contains(s, "<nil>") || strings.Contains(s, "map[") {
 		return "", errors.New("summary: a value the template needs is missing or is not a plain value")
 	}
 	return s, nil
@@ -181,8 +238,13 @@ func single(raw string) (map[string]any, error) {
 		if err1 != nil || err2 != nil {
 			return nil, errors.New("malformed encoding")
 		}
-		if _, dup := out[key]; dup {
-			return nil, fmt.Errorf("parameter %q appears twice", key)
+		if !paramName.MatchString(key) {
+			return nil, fmt.Errorf("parameter name %q is read differently by different parsers", key)
+		}
+		for have := range out {
+			if fold(have) == fold(key) {
+				return nil, fmt.Errorf("parameter %q appears twice", key)
+			}
 		}
 		out[key] = val
 	}
@@ -233,8 +295,11 @@ func strictValue(dec *json.Decoder, depth int) (any, error) {
 					return nil, errors.New("summary: malformed JSON")
 				}
 				key, _ := kt.(string)
-				if _, dup := obj[key]; dup {
-					return nil, fmt.Errorf("summary: JSON member %q appears twice", key)
+				for have := range obj {
+					// Go's own decoder, among others, matches member names without regard to case.
+					if fold(have) == fold(key) {
+						return nil, fmt.Errorf("summary: JSON member %q appears twice", key)
+					}
 				}
 				val, err := strictValue(dec, depth+1)
 				if err != nil {
@@ -245,21 +310,26 @@ func strictValue(dec *json.Decoder, depth int) (any, error) {
 			_, err := dec.Token()
 			return obj, err
 		case '[':
-			arr := []any{}
 			for dec.More() {
-				val, err := strictValue(dec, depth+1)
-				if err != nil {
+				if _, err := strictValue(dec, depth+1); err != nil {
 					return nil, err
 				}
-				arr = append(arr, val)
 			}
 			_, err := dec.Token()
-			return arr, err
+			// An array is valid JSON but is not one plain value: a template that prints it is refused.
+			return unshowable{}, err
 		}
 		return nil, errors.New("summary: malformed JSON")
 	case json.Number:
+		// Only plain decimals are shown. 5e3 and 5000 are the same number and do not look it.
+		if !plainNumber.MatchString(t.String()) {
+			return unshowable{}, nil
+		}
 		return t.String(), nil
+	case string:
+		return t, nil
 	default:
-		return tok, nil
+		// true, false and null.
+		return unshowable{}, nil
 	}
 }

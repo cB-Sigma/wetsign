@@ -654,3 +654,54 @@ func TestFileCredentialsSurviveAReopen(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// The signed-in page can post anything to the gate's complete endpoint. It must not be able to stand in for the
+// phone page, even holding the phone token and a valid assertion from a phone credential.
+func TestThePhoneApproverIsCompletedOnThePhonePageOnly(t *testing.T) {
+	w := newWorld(t, func(c *Config) { c.NoCoolDown = true; c.RefusePhoneInSignedInBrowser = true })
+	w.login("alice")
+	phone := passkeyDevice()
+	w.enrolPhone("alice", phone)
+	c := w.challenge("/t3", "alice", `1`)
+	_, start := w.call("POST", "/.wetsign/approvals/"+c.id+"/start", "alice", map[string]string{"approver": IDPhone})
+	token := fragment(t, start["client"].(map[string]any)["url"].(string))[2]
+	assertion := phone.Assert(phone.CredentialIDs()[0], nil, "portal.test", c.value)
+	for _, proof := range []string{"", strings.Repeat("0", 64)} {
+		st, out := w.call("POST", "/.wetsign/approvals/"+c.id+"/complete", "alice", map[string]any{"approver": IDPhone,
+			"response": map[string]any{"token": token, "credential": json.RawMessage(assertion), "signed_in": false, "proof": proof}})
+		if st == 200 || out["retry_token"] != nil {
+			t.Fatalf("the desktop completed the phone approver (proof %q): %v", proof, out)
+		}
+	}
+	if w.ran != 0 {
+		t.Fatal("ran")
+	}
+}
+
+func TestEnrolmentsAreFinishedAtTheirOwnEndpoint(t *testing.T) {
+	w := newWorld(t, nil)
+	w.login("alice")
+	dev := passkeyDevice()
+	_, begin := w.call("POST", "/.wetsign/x/builtin/credentials/begin", "alice", map[string]string{"mode": ModePasskey})
+	opts, _ := json.Marshal(begin["options"])
+	cred, _ := dev.Create(opts)
+	// A desktop enrolment sent to the unauthenticated phone endpoint, from another origin, after the sign-in went stale.
+	w.advance(4 * time.Minute)
+	if st, out := w.call("POST", "/.wetsign/x/builtin/phone/enrol/finish", "", map[string]any{"token": begin["session"], "credential": json.RawMessage(cred)}, "Origin", "https://evil.example"); st == 200 {
+		t.Fatalf("a desktop enrolment was finished at the phone endpoint: %v", out)
+	}
+	// It was not used up by that attempt.
+	w.login("alice")
+	if st, out := w.call("POST", "/.wetsign/x/builtin/credentials/finish", "alice", map[string]any{"session": begin["session"], "credential": json.RawMessage(cred)}); st != 200 {
+		t.Fatalf("the proper endpoint: %d %v", st, out)
+	}
+	// And a phone enrolment cannot be finished from the desktop endpoint.
+	_, pb := w.call("POST", "/.wetsign/x/builtin/phone/enrol/begin", "alice", map[string]string{"label": "p"})
+	tok := fragment(t, pb["url"].(string))[1]
+	_, o := w.phoneCall("phone/enrol/options", map[string]string{"token": tok}, "")
+	popts, _ := json.Marshal(o["options"])
+	pcred, _ := passkeyDevice().Create(popts)
+	if st, _ := w.call("POST", "/.wetsign/x/builtin/credentials/finish", "alice", map[string]any{"session": tok, "credential": json.RawMessage(pcred)}); st == 200 {
+		t.Fatal("a phone credential was created from the desktop endpoint")
+	}
+}

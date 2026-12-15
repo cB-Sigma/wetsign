@@ -116,8 +116,8 @@ missing claim or an unknown answer is a refusal. Products are named as examples 
 | **Vault or OpenBao Transit** | signs receipts; the private key never leaves the vault |
 | **Open Policy Agent** or an **AuthZEN** decision point (Cerbos and others) | decides which actions need more: it can raise the tier or deny, never lower or allow. AuthZEN is **experimental** |
 | **Logs and SIEM** | one JSON line per event on standard output, and optionally signed webhooks (RFC 9421) to any HTTPS receiver |
-| **Envoy, Traefik** | consult the gate as an external authorizer that is shown the request body (`ext_authz`, ForwardAuth) |
-| **nginx, Caddy**, anything else in front | send the traffic through `wetsign proxy` (their auth hooks do not show the body) |
+| **Envoy, Traefik** (3.3 or later) | consult the gate as an external authorizer that is shown the request body (`ext_authz`, ForwardAuth with `forwardBody`). Tested against real Envoy 1.32.13 and Traefik 3.3.7 to 3.8.2 |
+| **nginx, Caddy**, anything else in front | send the traffic through `wetsign proxy` (their auth hooks do not show the body). nginx checked by hand; Caddy **experimental** |
 | **SMS or messaging service**, **UPI payment gateway** | a one-time code with the action's words (tier 1) and UPI callback binding (tier 3, asserted). Go library only, **experimental**: see [India](docs/approvers/india.md) |
 
 ## Deployment modes
@@ -242,7 +242,8 @@ The page is a courtesy, not a control: everything holds if it is skipped, script
 | Receipts | Real Vault 1.18.5 Transit and OpenBao 2.7.3 Transit |
 | Policy | Real OPA 1.23.2. AuthZEN allow and deny against real Cerbos 0.58.0; the tier raise against a fake only (**experimental**) |
 | OIDC step-up | Real Keycloak 26.0: PAR, nonce echo, forced re-login, an `acr` downgrade refused. The Keycloak step-up, WebAuthn and AAGUID parts of the recipe, and the whole Entra recipe, are untested (**experimental**) |
-| Proxies | Real Envoy 1.32.13 ([examples/envoy](examples/envoy/README.md)). Traefik: see [examples/traefik](examples/traefik), being verified. nginx: example only, not tested |
+| Authorizer mode | Integration tests against real Envoy 1.32.13 and Traefik 3.3.7, 3.4.5, 3.5.6, 3.6.13, 3.7.22, 3.8.0 and 3.8.2 ([Envoy](examples/envoy/README.md), [Traefik](examples/traefik/README.md)) |
+| In-path proxy behind nginx, Caddy | nginx 1.27.4 checked once by hand, not by a test in the repository ([nginx](examples/nginx/README.md)). Caddy not run (**experimental**, [Caddy](examples/caddy/README.md)) |
 | Duo (**experimental**), bring-your-own approver, audit webhook | In-process fakes only |
 | OTP and UPI (**experimental**) | In-process fakes only |
 | Any real computer-use agent | **Nothing.** See the [agent test plan](docs/security/agent-test-plan.md) |

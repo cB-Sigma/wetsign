@@ -128,9 +128,10 @@ exist here, and those are experimental.
 
 ## Known gaps
 
-- The web component has no input for a typed code, and does not draw the UPI QR code: both kinds fall back to its
-  generic out-of-band view, which shows the message and waits. A portal using either approver today needs its own
-  page for that step.
+- The web component has a code-entry view and shows the UPI QR code, covered by its unit tests. Neither view has
+  been exercised in the end-to-end browser suite.
+- The OTP approver bounds wrong codes per approval only. A session can keep asking for new approvals, and so new
+  codes, at the gate's challenge rate; there is no budget across approvals yet.
 - The UPI approver is offered on every gated route up to tier 3, payment or not; it refuses to start where the
   action has no amount and payee. The gate's approver interface cannot yet say "not for this action".
 - Each callback that reaches an approval, matched or not, counts as one attempt against the gate's attempt

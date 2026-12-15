@@ -49,6 +49,9 @@ func New(cfg Config) (*Proxy, error) {
 	if cfg.Gate == nil || cfg.Upstream == nil || cfg.Upstream.Host == "" {
 		return nil, errors.New("proxy: a gate and an upstream are required")
 	}
+	if cfg.Gate.Mode() != gate.ModeProxy {
+		return nil, errors.New("proxy: the gate must be built with Mode gate.ModeProxy, so that it keeps the bytes it forwards")
+	}
 	table, err := NewTable(cfg.Routes)
 	if err != nil {
 		return nil, err
@@ -81,9 +84,7 @@ func strip(h http.Header) {
 	for _, k := range reserved {
 		h.Del(k)
 	}
-	for _, k := range overrideHeaders {
-		h.Del(k)
-	}
+	gate.StripOverrides(h)
 }
 
 func refuse(w http.ResponseWriter, status int, code, detail string) {
@@ -97,6 +98,10 @@ func refuse(w http.ResponseWriter, status int, code, detail string) {
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if p.cfg.Gate.Owns(r) {
 		p.cfg.Gate.Handler().ServeHTTP(w, r)
+		return
+	}
+	if BadMethod(r) {
+		refuse(w, http.StatusBadRequest, "ambiguous_path", "the request method must be in upper case")
 		return
 	}
 	if Unclean(r) {
@@ -153,6 +158,13 @@ func (p *Proxy) forward(w http.ResponseWriter, retry *http.Request, rel *gate.Re
 		out.Header.Del(k)
 	}
 	strip(out.Header)
+	for _, h := range rel.Headers {
+		if h.Value == "" {
+			out.Header.Del(h.Label)
+		} else {
+			out.Header.Set(h.Label, h.Value)
+		}
+	}
 	if rel.ContentType != "" {
 		out.Header.Set("Content-Type", rel.ContentType)
 	}
@@ -178,6 +190,14 @@ func (p *Proxy) forward(w http.ResponseWriter, retry *http.Request, rel *gate.Re
 		comps := []string{"@method", "@authority", "@path", "@query", "content-digest", "wetsign-receipt"}
 		if rel.ContentType != "" {
 			comps = append(comps, "content-type")
+		}
+		if rel.ContentEncoding != "" {
+			comps = append(comps, "content-encoding")
+		}
+		for _, h := range rel.Headers {
+			if h.Value != "" {
+				comps = append(comps, h.Label)
+			}
 		}
 		if err := httpsig.Sign(out, p.cfg.Key.Private, httpsig.Params{Components: comps, Created: p.now(), Expires: p.now().Add(time.Minute),
 			KeyID: p.cfg.Key.ID, Tag: TagRelease, Nonce: rel.Claims.ID}); err != nil {

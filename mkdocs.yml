@@ -104,6 +104,7 @@ nav:
       - Receipts: integrations/receipts.md
       - Audit: integrations/audit.md
       - Policy: integrations/policy.md
+      - AuthZEN context: policy/authzen-context.md
       - Proxies: integrations/proxies.md
   - Security:
       - Threat model: security/threat-model.md
@@ -115,7 +116,8 @@ nav:
       - Go API: reference/go-api.md
   - Specification:
       - Wire contract: spec/wire-contract.md
-  - Research:
+  # The research reports are the dated design record. They predate the code; where they differ, the code holds.
+  - Research (design record, predates the code):
       - Bind every risky action to hardware: research/01-skydive-safe-web-actions.md
       - Banks built this; websites still cannot: research/02-action-approval-prior-art.md
       - Existing systems prove presence, not intent: research/03-approval-gate-on-existing-infra.md

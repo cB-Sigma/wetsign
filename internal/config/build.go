@@ -59,8 +59,9 @@ func secret(path string) (string, error) {
 
 func dur(d Duration) time.Duration { return time.Duration(d) }
 
-// Build turns a checked configuration into handlers. It contacts nothing that is not needed to start: stores
-// and remote keys are used when the first request needs them, and their outage then refuses that request.
+// Build turns a checked configuration into handlers. Redis, Vault, the policy engine and a bring-your-own
+// approver are not contacted here: their outage refuses the requests that need them. Two things are done at
+// start and fail it: the Postgres tables are created, and an OIDC provider's discovery document is read.
 func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 	srv := &Server{PublicListen: f.Listen}
 	if srv.PublicListen == "" {
@@ -123,6 +124,23 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 					return nil, fmt.Errorf("state.postgres: %w", err)
 				}
 				cfg.Store = st
+				// Expired rows are invisible but stay in the table until swept.
+				sweepCtx, stop := context.WithCancel(context.Background())
+				srv.closers = append(srv.closers, stop)
+				go func() {
+					t := time.NewTicker(10 * time.Minute)
+					defer t.Stop()
+					for {
+						select {
+						case <-sweepCtx.Done():
+							return
+						case <-t.C:
+							if _, err := st.Sweep(sweepCtx); err != nil && sweepCtx.Err() == nil {
+								log.Warn("sweeping expired approvals failed", "error", err.Error())
+							}
+						}
+					}
+				}()
 			}
 		}
 		if r := s.Redis; r != nil {
@@ -263,7 +281,7 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 
 	routes := make([]proxy.Route, 0, len(f.Routes))
 	for _, r := range f.Routes {
-		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Summary,
+		routes = append(routes, proxy.Route{Pattern: r.Match, Summary: r.Summary, BindHeaders: r.BindHeaders,
 			Require: gate.Requirement{Tier: gate.Tier(r.Tier), VerifiedSeparation: r.VerifiedSeparation}})
 	}
 	if len(routes) == 0 {

@@ -52,8 +52,15 @@ type Action struct {
 	ContentDigest   string          `json:"content_digest"` // RFC 9530 form: sha-256=:base64:
 	ContentLength   int64           `json:"content_length"`
 	Summary         json.RawMessage `json:"summary"`
-	Digest          string          `json:"digest"`     // base64url of the action digest
-	DigestAlg       string          `json:"digest_alg"` // wetsign-action-v1
+	Headers         []Header        `json:"headers,omitempty"` // the request headers the route binds
+	Digest          string          `json:"digest"`            // base64url of the action digest
+	DigestAlg       string          `json:"digest_alg"`        // wetsign-action-v1
+}
+
+// Header is one bound request header: lower-case name, values joined by ", ".
+type Header struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 type Challenge struct {

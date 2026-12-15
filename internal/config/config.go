@@ -93,6 +93,9 @@ type Route struct {
 	Tier               int              `yaml:"tier"`
 	VerifiedSeparation bool             `yaml:"verified_separation"`
 	Summary            summary.Template `yaml:"summary"`
+	// BindHeaders names request headers that are part of the action: stored, compared on the retry and forwarded
+	// from the stored copy. List every header the application reads to decide what it acts on.
+	BindHeaders []string `yaml:"bind_headers"`
 }
 
 type Approvers struct {

@@ -20,7 +20,16 @@ type Route struct {
 	Pattern string
 	Require gate.Requirement
 	Summary summary.Template
+	// BindHeaders names request headers that are part of the action (see gate.Route).
+	BindHeaders []string
 }
+
+// methods are the request methods a route may name. A misspelt method would otherwise leave its route ungated.
+var methods = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}
+
+// BadMethod reports a request method that is not upper case. Go's router matches methods exactly, while some
+// applications do not, so "post" must not pass a route gated for POST. Such a request is refused.
+func BadMethod(r *http.Request) bool { return r.Method != strings.ToUpper(r.Method) || r.Method == "" }
 
 // Table matches requests against the gated routes. It is shared by the proxy and the authorizer.
 type Table struct {
@@ -39,8 +48,8 @@ func NewTable(routes []Route) (*Table, error) {
 	for _, r := range routes {
 		method, path, ok := strings.Cut(strings.TrimSpace(r.Pattern), " ")
 		path = strings.TrimSpace(path)
-		if !ok || method == "" || !strings.HasPrefix(path, "/") || method != strings.ToUpper(method) {
-			return nil, fmt.Errorf("proxy: route %q must be \"METHOD /path\"", r.Pattern)
+		if !ok || !methods[method] || !strings.HasPrefix(path, "/") {
+			return nil, fmt.Errorf("proxy: route %q must be \"METHOD /path\" with a known HTTP method in upper case", r.Pattern)
 		}
 		if !r.Require.Tier.Valid() {
 			return nil, fmt.Errorf("proxy: route %q needs a tier from 1 to 3", r.Pattern)
@@ -57,7 +66,7 @@ func NewTable(routes []Route) (*Table, error) {
 		if _, dup := t.byPat[pat]; dup {
 			return nil, fmt.Errorf("proxy: route %q is listed twice", pat)
 		}
-		t.byPat[pat] = gate.Route{Require: r.Require, Summarize: c.Summarize}
+		t.byPat[pat] = gate.Route{Require: r.Require, Summarize: c.Summarize, BindHeaders: r.BindHeaders}
 		if err := safeHandle(t.mux, pat); err != nil {
 			return nil, fmt.Errorf("proxy: route %q: %w", r.Pattern, err)
 		}
@@ -111,6 +120,18 @@ func (t *Table) Match(r *http.Request) (route gate.Route, gated bool, near bool)
 	if _, lp := t.loose.Handler(lr); lp != "" {
 		return gate.Route{}, false, true
 	}
+	// A format suffix on the last segment (/api/pay.json) reaches the same handler in several frameworks.
+	if i := strings.LastIndexByte(u.Path, '/'); i >= 0 {
+		if dot := strings.IndexByte(u.Path[i:], '.'); dot > 0 {
+			sr := lr.Clone(lr.Context())
+			su := u
+			su.Path = u.Path[:i+dot]
+			sr.URL = &su
+			if _, lp := t.loose.Handler(sr); lp != "" {
+				return gate.Route{}, false, true
+			}
+		}
+	}
 	return gate.Route{}, false, false
 }
 
@@ -139,7 +160,7 @@ func Unclean(r *http.Request) bool {
 	if !strings.HasPrefix(p, "/") || strings.Contains(p, "//") || strings.ContainsAny(p, `\;`) {
 		return true
 	}
-	for _, bad := range []string{"%2f", "%5c", "%2e", "%3b", "%00", "%25"} {
+	for _, bad := range []string{"%2f", "%5c", "%2e", "%3b", "%00", "%25", "%20", "%09", "%0a", "%0d", "%3f", "%23"} {
 		if strings.Contains(lp, bad) {
 			return true
 		}
@@ -151,10 +172,6 @@ func Unclean(r *http.Request) bool {
 	}
 	return false
 }
-
-// overrideHeaders let a client ask the application to treat a request as another method. They are removed from
-// everything the gate passes on.
-var overrideHeaders = []string{"X-Http-Method-Override", "X-Http-Method", "X-Method-Override"}
 
 // reserved are headers only the gate may set on what reaches the application.
 var reserved = []string{gate.HeaderReceipt, gate.HeaderApproval, "Signature", "Signature-Input", "Content-Digest"}
