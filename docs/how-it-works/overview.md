@@ -86,3 +86,43 @@ the same bytes. Everything above holds if the page is skipped, scripted or repai
 - [Deployment modes](deployment-modes.md): where the gate sits, and what that costs.
 - [Wire contract](../spec/wire-contract.md): the exact bytes, headers and codes.
 - [Threat model](../security/threat-model.md): the adversary, the attacks and what stops them.
+
+## The whole exchange
+
+The same steps as a diagram, for the two approvers that happen off the desktop.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor H as Person
+    participant D as Desktop browser (an agent may drive it)
+    participant G as wetsign gate
+    participant K as Security key
+    participant P as Phone
+    participant A as Application
+
+    D->>G: POST /api/pay (the action)
+    G->>G: Store the action, a random nonce, an expiry
+    G-->>D: 401 with the challenge = hash(nonce + action digest) and the summary
+    alt Security key: tier 2, separation verified
+        D-->>H: Shows the summary, asks for a touch
+        H->>K: Touches the key
+        K-->>D: Signature over the challenge
+        D->>G: Hands the signature to the gate
+    else Phone page: tier 3, separation and display asserted
+        D-->>H: Shows a QR code for this approval
+        H->>P: Scans it
+        P->>G: Fetches the stored action
+        G-->>P: The summary, from the server's copy
+        H->>P: Fingerprint or face on the phone
+        P->>G: Signature over the challenge
+    end
+    G-->>D: Single-use retry token, to the session that asked
+    D->>G: The same request again, with Wetsign-Approval
+    G->>G: Take the token once, recompute and compare, sign the receipt, audit
+    alt The same action
+        G->>A: The stored action, with its receipt
+    else Anything changed, expired or reused
+        G-->>D: Refused, start again
+    end
+```
