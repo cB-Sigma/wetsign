@@ -7,13 +7,16 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/cB-Sigma/wetsign)](go.mod)
 [![License](https://img.shields.io/github/license/cB-Sigma/wetsign)](LICENSE)
 
-wetsign makes sure a person approved the important things your website does: paying, deleting, signing,
-submitting a filing. Without that approval, the action does not happen.
+wetsign makes sure a person approved the important things your website does: submitting a filing, deleting an
+account, signing a document, changing who gets paid. Without that approval, the action does not happen.
+
+Payments usually have this already: your bank or UPI app asks you to approve each one. wetsign brings the same
+idea to everything else.
 
 ```mermaid
 flowchart LR
-    A["Someone clicks<br/><b>Pay ₹5,000 to Acme</b>"] --> B["wetsign stops it<br/>and keeps a copy"]
-    B --> C["A person approves<br/>that exact payment<br/>on their key or phone"]
+    A["Someone clicks<br/><b>Submit tax filing</b>"] --> B["wetsign stops it<br/>and keeps a copy"]
+    B --> C["A person approves<br/>that exact filing<br/>on their key or phone"]
     C --> D["Only the copy<br/>wetsign kept runs,<br/>once"]
     B -. "no approval,<br/>or anything changed" .-> E["Refused"]
 ```
@@ -23,7 +26,7 @@ flowchart LR
 AI agents can now use a person's computer for them. They click and type in the person's own browser, already
 signed in to your site. To your server, the agent looks exactly like the person.
 
-So an agent can pay, delete or submit on someone's behalf, and neither you nor they may have meant it to. It
+So an agent can submit, delete or sign on someone's behalf, and neither you nor they may have meant it to. It
 might have misunderstood, or a web page might have told it to.
 
 wetsign does not try to spot the agent. It asks for something an agent on the desktop cannot easily give: a
@@ -32,11 +35,12 @@ touch on a security key, or an approval on the person's phone, for **this one ac
 ## What it does
 
 1. **It stops the action.** The first time a protected request arrives, wetsign refuses it and keeps its own copy.
-2. **It shows what is being approved.** In plain words, taken from the request itself: "Pay ₹5,000 to Acme Ltd".
+2. **It shows what is being approved.** In plain words, taken from the request itself: "Submit GSTR-3B for
+   November 2026".
 3. **A person approves it** with a passkey, a security key, or their phone.
 4. **It runs the copy it kept, once.** Not whatever the browser sends afterwards.
 
-If anything changes between the approval and the action (the amount, the payee, the account), the approval is
+If anything changes between the approval and the action (the form, the period, the figures), the approval is
 void and nothing runs. An approval cannot be reused.
 
 ## How sure can you be?
@@ -71,7 +75,8 @@ Open <http://localhost:8080>. It is a small pretend portal.
 
 1. Sign in with any name. There is no password.
 2. Open **Security** and add a passkey.
-3. On the **Dashboard**, click **Pay ₹5,000 to Acme Ltd**. You are asked to approve; then it goes through, once.
+3. On the **Dashboard**, try the first action (the demo uses a pretend payment, because it is the one that works
+   with a passkey on your own computer). You are asked to approve; then it goes through, once.
 4. Click **Delete account permanently**. It is refused, because the demo has no security key set up and wetsign
    will not settle for less.
 
@@ -98,16 +103,16 @@ if err != nil {
 }
 mux := http.NewServeMux()
 mux.Handle("/.wetsign/", g.Handler()) // the approval endpoints, the script and enrolment
-mux.Handle("POST /api/pay", g.Guard(gate.Route{
+mux.Handle("POST /api/filing", g.Guard(gate.Route{
 	Require: gate.Requirement{Tier: gate.TierFriction},
 	Summarize: func(r *http.Request, body []byte) (gate.Summary, error) {
-		f, err := url.ParseQuery(string(body)) // the same bytes your handler will read
-		if err != nil {
+		var f struct{ Form, Period string }
+		if err := json.Unmarshal(body, &f); err != nil { // the same bytes your handler will read
 			return gate.Summary{}, err
 		}
-		return gate.Summary{Verb: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
+		return gate.Summary{Verb: "Submit " + f.Form + " for " + f.Period, Risk: "submit"}, nil
 	},
-})(http.HandlerFunc(pay)))
+})(http.HandlerFunc(submitFiling)))
 log.Fatal(http.ListenAndServe(":8080", mux))
 ```
 
@@ -121,10 +126,10 @@ own.
 ```html
 <script src="/.wetsign/wetsign.js"></script>
 
-<wetsign-action label="Pay ₹5,000 to Acme Ltd" risk="payment">
-  <form action="/api/pay" method="post">
-    <input name="payee" value="Acme Ltd">
-    <input name="amount" value="5000">
+<wetsign-action label="Submit GSTR-3B for November 2026" risk="submit" json>
+  <form action="/api/filing" method="post">
+    <input name="form" value="GSTR-3B">
+    <input name="period" value="November 2026">
     <button type="submit"></button>
   </form>
 </wetsign-action>
