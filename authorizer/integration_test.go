@@ -48,6 +48,9 @@ type seen struct {
 	Host   string
 	Header http.Header
 	Body   []byte
+	// Length and Chunked are how the body was framed on the wire.
+	Length  int64
+	Chunked bool
 	// Gated is the pattern a net/http ServeMux with the gated route would dispatch this request to, and Canonical
 	// whether the mux would serve it without redirecting first.
 	Gated     bool
@@ -67,7 +70,7 @@ func (rc *recorder) wrap(next http.Handler) http.Handler {
 		_, pat := app.Handler(r)
 		rc.mu.Lock()
 		rc.reqs = append(rc.reqs, seen{Method: r.Method, URI: r.RequestURI, Path: r.URL.Path, Host: r.Host, Header: r.Header.Clone(),
-			Body: body, Gated: pat == "POST /api/pay", Canonical: path.Clean(r.URL.Path) == r.URL.Path})
+			Body: body, Length: r.ContentLength, Chunked: len(r.TransferEncoding) > 0, Gated: pat == "POST /api/pay", Canonical: path.Clean(r.URL.Path) == r.URL.Path})
 		rc.mu.Unlock()
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		next.ServeHTTP(w, r)
@@ -159,7 +162,22 @@ type reply struct {
 // send sends one request through the proxy. target is written to the wire as given.
 func (w *world) send(method, target, user, body string, hdr ...string) reply {
 	w.t.Helper()
-	req, err := http.NewRequest(method, w.base+"/", strings.NewReader(body))
+	return w.do(method, target, user, body, false, hdr...)
+}
+
+// sendChunked is send with the body in chunked transfer encoding, without a Content-Length.
+func (w *world) sendChunked(method, target, user, body string, hdr ...string) reply {
+	w.t.Helper()
+	return w.do(method, target, user, body, true, hdr...)
+}
+
+func (w *world) do(method, target, user, body string, chunked bool, hdr ...string) reply {
+	w.t.Helper()
+	var rd io.Reader = strings.NewReader(body)
+	if chunked {
+		rd = io.MultiReader(rd) // a reader of unknown length: the client sends it chunked
+	}
+	req, err := http.NewRequest(method, w.base+"/", rd)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -339,8 +357,25 @@ func (w *world) exercise() {
 	t.Logf("3. retry: client %d; upstream received POST %s Host=%s body %q once, receipt verified (mode %s, host %s, digest matches); upstream headers:%s",
 		r.Status, got.URI, got.Host, got.Body, rc.Mode, rc.Action.Host, redact(got.Header))
 	if got.Header.Get(gate.HeaderApproval) != "" {
-		t.Logf("3. note: the proxy also forwarded the client's %s header (the used token) to the upstream", gate.HeaderApproval)
+		t.Errorf("3. the proxy forwarded the client's %s header (the used token) to the upstream", gate.HeaderApproval)
 	}
+
+	// 3, again with the body in chunked transfer encoding: the proxy re-frames the body for the check request and
+	// for the upstream, and both must still carry the same bytes.
+	r = w.sendChunked("POST", "/api/pay", "alice", body)
+	c := w.checks.take()
+	tok2 := w.approve(problemOf(t, r).Wetsign.Approval.ID, "alice")
+	r = w.sendChunked("POST", "/api/pay", "alice", body, gate.HeaderApproval, tok2)
+	ups = w.upstream.take()
+	w.checks.take()
+	if r.Status != 200 || len(ups) != 1 || string(ups[0].Body) != body {
+		t.Fatalf("3. chunked retry: %d %s, upstream %d", r.Status, r.Body, len(ups))
+	}
+	if rc, err := receipt.Verify(ups[0].Header.Get(gate.HeaderReceipt), keys); err != nil || rc.Action.ContentDigest != contentDigest(ups[0].Body) {
+		t.Fatalf("3. chunked retry: receipt %v", err)
+	}
+	t.Logf("3. chunked body from the client: the check request was framed with length %d chunked %v; the upstream got the same %d bytes framed with length %d chunked %v; receipt digest matches",
+		c[0].Length, c[0].Chunked, len(ups[0].Body), ups[0].Length, ups[0].Chunked)
 
 	// 5. A used token is not accepted again.
 	r = w.send("POST", "/api/pay?x=1", "alice", body, gate.HeaderApproval, tok)
@@ -374,6 +409,9 @@ func (w *world) exercise() {
 	}
 	t.Logf("6. client-supplied %s on ungated GET /home: forwarded to the upstream = %v (value %q)", gate.HeaderReceipt,
 		ups[0].Header.Get(gate.HeaderReceipt) != "", ups[0].Header.Get(gate.HeaderReceipt))
+	if ups[0].Header.Get(gate.HeaderReceipt) != "" {
+		t.Errorf("6. a client-supplied %s reached the upstream", gate.HeaderReceipt)
+	}
 	// The same on a gated path's first attempt: the challenge stops it, so nothing is forwarded.
 	r = w.send("POST", "/api/pay", "alice", body, gate.HeaderReceipt, "forged.receipt.value")
 	if n := len(w.upstream.take()); r.Status != 401 || n != 0 {
@@ -430,6 +468,31 @@ func (w *world) exercise() {
 			code = problemOf(t, r).Wetsign.Code
 		}
 		t.Logf("9. POST %s: client %d %s; authorizer asked: %v; upstream: %v", v, r.Status, code, asked, reached)
+		if r.Status != 401 {
+			continue
+		}
+		// Challenged: approve it and retry the same variant, and compare what the receipt says was approved with
+		// what the application received.
+		tok := w.approve(problemOf(t, r).Wetsign.Approval.ID, "alice")
+		r = w.send("POST", v, "alice", body, gate.HeaderApproval, tok)
+		w.checks.take()
+		ups = w.upstream.take()
+		if r.Status != 200 || len(ups) != 1 {
+			t.Logf("9. POST %s retry after approval: client %d %s, upstream got %d", v, r.Status, truncate(r.Body), len(ups))
+			continue
+		}
+		u := ups[0]
+		rc, err := receipt.Verify(u.Header.Get(gate.HeaderReceipt), keys)
+		if err != nil {
+			t.Errorf("9. POST %s: the upstream request has no valid receipt: %v", v, err)
+			continue
+		}
+		escaped, _, _ := strings.Cut(u.URI, "?")
+		t.Logf("9. POST %s retry after approval: client %d; upstream received %s %s (path %q, gated handler %v); receipt action.path %q",
+			v, r.Status, u.Method, u.URI, u.Path, u.Gated, rc.Action.Path)
+		if rc.Action.Path != escaped {
+			t.Errorf("9. POST %s: the receipt says path %q was approved but the upstream received %q", v, rc.Action.Path, escaped)
+		}
 	}
 	if gap {
 		t.Errorf("9. a path variant reached the application's gated handler without a receipt")
@@ -538,23 +601,64 @@ func hostPort(t *testing.T, addr string) (string, string) {
 	return h, p
 }
 
+// defaults records what a proxy does with the two wetsign headers when the configuration does nothing about them.
+func (w *world) defaults() {
+	t := w.t
+	r := w.send("GET", "/home", "alice", "", gate.HeaderReceipt, "forged.receipt.value")
+	ups := w.upstream.take()
+	if r.Status != 200 || len(ups) != 1 {
+		t.Fatalf("defaults: %d, upstream got %d", r.Status, len(ups))
+	}
+	t.Logf("6. without header hygiene: client-supplied %s on ungated GET /home forwarded to the upstream = %v", gate.HeaderReceipt,
+		ups[0].Header.Get(gate.HeaderReceipt) != "")
+	r = w.send("POST", "/api/pay", "alice", `{"amount":5000}`)
+	tok := w.approve(problemOf(t, r).Wetsign.Approval.ID, "alice")
+	r = w.send("POST", "/api/pay", "alice", `{"amount":5000}`, gate.HeaderApproval, tok, gate.HeaderReceipt, "forged.receipt.value")
+	ups = w.upstream.take()
+	if r.Status != 200 || len(ups) != 1 {
+		t.Fatalf("defaults: retry %d, upstream got %d", r.Status, len(ups))
+	}
+	n := len(ups[0].Header.Values(gate.HeaderReceipt))
+	_, err := receipt.Verify(ups[0].Header.Get(gate.HeaderReceipt), mustKeys(t, w.g))
+	t.Logf("3. without header hygiene: on an approved retry the upstream got %s = %v and %d %s value(s), the first one valid = %v",
+		gate.HeaderApproval, ups[0].Header.Get(gate.HeaderApproval) != "", n, gate.HeaderReceipt, err == nil)
+	if err != nil || n != 1 {
+		t.Errorf("a client-supplied %s survived next to the gate's on an approved request", gate.HeaderReceipt)
+	}
+}
+
+func mustKeys(t *testing.T, g *gate.Gate) []receipt.JWK {
+	t.Helper()
+	keys, err := g.Keys(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
 func TestIntegrationEnvoy(t *testing.T) {
 	integration(t)
 	img := env("WETSIGN_ENVOY_IMAGE", "envoyproxy/envoy:v1.32-latest")
 	image(t, img)
-	w := newWorld(t, Envoy, "/authz")
-	cfg := envoyConfig(t, w)
-	dir := writeConfig(t, "envoy.yaml", cfg)
 	if v, err := exec.Command("docker", "run", "--rm", img, "--version").CombinedOutput(); err == nil {
 		t.Logf("proxy: %s", strings.TrimSpace(string(v)))
 	}
-	logs := container(t, img, dir, "/etc/envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn")
-	w.waitReady(logs)
+	start := func(t *testing.T, hygiene bool) *world {
+		w := newWorld(t, Envoy, "/authz")
+		dir := writeConfig(t, "envoy.yaml", envoyConfig(t, w, hygiene))
+		logs := container(t, img, dir, "/etc/envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn")
+		w.waitReady(logs)
+		return w
+	}
+	t.Run("defaults", func(t *testing.T) { start(t, false).defaults() })
+	w := start(t, true)
 	w.exercise()
 	w.authorizerDown()
 }
 
-func envoyConfig(t *testing.T, w *world) string {
+// envoyConfig is examples/envoy/envoy.yaml with the test's addresses. hygiene adds the two header rules: the
+// client's Wetsign-Receipt is removed before the check, and Wetsign-Approval is not forwarded upstream.
+func envoyConfig(t *testing.T, w *world, hygiene bool) string {
 	ch, cp := hostPort(t, w.check)
 	ph, pp := hostPort(t, w.public)
 	ah, ap := hostPort(t, w.app)
@@ -570,6 +674,18 @@ func envoyConfig(t *testing.T, w *world) string {
         - endpoint:
             address:
               socket_address: {address: %s, port_value: %s}`, name, name, host, port)
+	}
+	strip, drop := "", ""
+	if hygiene {
+		strip = `
+          - name: envoy.filters.http.header_mutation
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+              mutations:
+                request_mutations:
+                - remove: wetsign-receipt`
+		drop = `
+                request_headers_to_remove: [wetsign-approval]`
 	}
 	return fmt.Sprintf(`static_resources:
   listeners:
@@ -594,8 +710,8 @@ func envoyConfig(t *testing.T, w *world) string {
                     "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                     disabled: true
               - match: {prefix: /}
-                route: {cluster: app}
-          http_filters:
+                route: {cluster: app}%s
+          http_filters:%s
           - name: envoy.filters.http.ext_authz
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
@@ -630,52 +746,65 @@ func envoyConfig(t *testing.T, w *world) string {
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
   clusters:%s%s%s
-`, w.port, proxyMaxBody, w.check, w.prefix, cluster("wetsign_authz", ch, cp), cluster("wetsign_public", ph, pp), cluster("app", ah, ap))
+`, w.port, drop, strip, proxyMaxBody, w.check, w.prefix, cluster("wetsign_authz", ch, cp), cluster("wetsign_public", ph, pp), cluster("app", ah, ap))
 }
 
 func TestIntegrationTraefik(t *testing.T) {
 	integration(t)
-	w := newWorld(t, Traefik, "")
-	dyn := traefikConfig(t, w)
-	args := []string{
-		fmt.Sprintf("--entryPoints.web.address=127.0.0.1:%d", w.port),
-		"--providers.file.filename=/etc/traefik/dynamic.yaml",
-		"--log.level=WARN",
-	}
-	var logs func() string
-	if bin := os.Getenv("WETSIGN_TRAEFIK_BIN"); bin != "" {
-		dir := writeConfig(t, "dynamic.yaml", dyn)
-		args[1] = "--providers.file.filename=" + filepath.Join(dir, "dynamic.yaml")
-		if v, err := exec.Command(bin, "version").CombinedOutput(); err == nil {
-			t.Logf("proxy: %s", strings.Join(strings.Fields(string(v)), " "))
+	bin := os.Getenv("WETSIGN_TRAEFIK_BIN")
+	img := env("WETSIGN_TRAEFIK_IMAGE", "ghcr.io/traefik/traefik:v3.3")
+	var version []byte
+	var err error
+	if bin != "" {
+		version, err = exec.Command(bin, "version").CombinedOutput()
+		if err != nil {
+			t.Skipf("WETSIGN_TRAEFIK_BIN=%s cannot be run: %v", bin, err)
 		}
-		var out bytes.Buffer
-		var mu sync.Mutex
-		cmd := exec.Command(bin, args...)
-		cmd.Stdout, cmd.Stderr = &lockedWriter{&out, &mu}, &lockedWriter{&out, &mu}
-		if err := cmd.Start(); err != nil {
-			t.Skipf("WETSIGN_TRAEFIK_BIN=%s cannot be started: %v", bin, err)
-		}
-		logs = func() string { mu.Lock(); defer mu.Unlock(); return out.String() }
-		t.Cleanup(func() {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-			if t.Failed() {
-				t.Logf("proxy log:\n%s", logs())
-			}
-		})
 	} else {
-		img := env("WETSIGN_TRAEFIK_IMAGE", "ghcr.io/traefik/traefik:v3.2")
 		image(t, img)
-		if v, err := exec.Command("docker", "run", "--rm", img, "version").CombinedOutput(); err == nil {
-			t.Logf("proxy: %s", strings.Join(strings.Fields(string(v)), " "))
-		}
-		dir := writeConfig(t, "dynamic.yaml", dyn)
-		logs = container(t, img, dir, "/etc/traefik", args...)
+		version, _ = exec.Command("docker", "run", "--rm", img, "version").CombinedOutput()
 	}
-	w.waitReady(logs)
+	t.Logf("proxy: %s", strings.Join(strings.Fields(string(version)), " "))
+	start := func(t *testing.T, hygiene bool) *world {
+		w := newWorld(t, Traefik, "")
+		dir := writeConfig(t, "dynamic.yaml", traefikConfig(t, w, hygiene))
+		args := []string{fmt.Sprintf("--entryPoints.web.address=127.0.0.1:%d", w.port), "--log.level=WARN"}
+		var logs func() string
+		if bin != "" {
+			args = append(args, "--providers.file.filename="+filepath.Join(dir, "dynamic.yaml"))
+			logs = process(t, bin, args...)
+		} else {
+			args = append(args, "--providers.file.filename=/etc/traefik/dynamic.yaml")
+			logs = container(t, img, dir, "/etc/traefik", args...)
+		}
+		w.waitReady(logs)
+		return w
+	}
+	t.Run("defaults", func(t *testing.T) { start(t, false).defaults() })
+	w := start(t, true)
 	w.exercise()
 	w.authorizerDown()
+}
+
+// process runs a proxy binary and returns a function that prints its output.
+func process(t *testing.T, bin string, args ...string) func() string {
+	t.Helper()
+	var out bytes.Buffer
+	var mu sync.Mutex
+	cmd := exec.Command(bin, args...)
+	cmd.Stdout, cmd.Stderr = &lockedWriter{&out, &mu}, &lockedWriter{&out, &mu}
+	if err := cmd.Start(); err != nil {
+		t.Skipf("%s cannot be started: %v", bin, err)
+	}
+	logs := func() string { mu.Lock(); defer mu.Unlock(); return out.String() }
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if t.Failed() {
+			t.Logf("proxy log:\n%s", logs())
+		}
+	})
+	return logs
 }
 
 type lockedWriter struct {
@@ -689,8 +818,19 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-func traefikConfig(t *testing.T, w *world) string {
+// traefikConfig is examples/traefik/dynamic.yaml with the test's addresses. hygiene adds a middleware that removes
+// Wetsign-Approval from what is forwarded upstream.
+func traefikConfig(t *testing.T, w *world, hygiene bool) string {
 	t.Helper()
+	chain, strip := "[wetsign-approval]", ""
+	if hygiene {
+		chain = "[wetsign-approval, wetsign-strip]"
+		strip = `
+    wetsign-strip:
+      headers:
+        customRequestHeaders:
+          Wetsign-Approval: ""`
+	}
 	return fmt.Sprintf(`http:
   routers:
     wetsign:
@@ -702,17 +842,18 @@ func traefikConfig(t *testing.T, w *world) string {
       entryPoints: [web]
       rule: "PathPrefix(`+"`/`"+`)"
       priority: 1
-      middlewares: [wetsign-approval]
+      middlewares: %s
       service: app
   middlewares:
     wetsign-approval:
       forwardAuth:
         address: http://%s/authz
         forwardBody: true
+        preserveRequestMethod: true
         maxBodySize: %d
         trustForwardHeader: false
         authRequestHeaders: [X-User, Cookie, Content-Type, Content-Encoding, Wetsign-Approval]
-        authResponseHeaders: [Wetsign-Receipt]
+        authResponseHeaders: [Wetsign-Receipt]%s
   services:
     wetsign:
       loadBalancer:
@@ -720,5 +861,5 @@ func traefikConfig(t *testing.T, w *world) string {
     app:
       loadBalancer:
         servers: [{url: "http://%s"}]
-`, w.check, proxyMaxBody, w.public, w.app)
+`, chain, w.check, proxyMaxBody, strip, w.public, w.app)
 }

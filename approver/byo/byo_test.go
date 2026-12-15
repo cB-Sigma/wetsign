@@ -209,7 +209,9 @@ func TestFailures(t *testing.T) {
 		name string
 		mut  func(c *Config, f *fakeService)
 	}{
-		{"different challenge", func(_ *Config, f *fakeService) { f.echo = func(string) string { return b64.EncodeToString(make([]byte, 32)) } }},
+		{"different challenge", func(_ *Config, f *fakeService) {
+			f.echo = func(string) string { return b64.EncodeToString(make([]byte, 32)) }
+		}},
 		{"missing challenge", func(_ *Config, f *fakeService) { f.echo = func(string) string { return "" } }},
 		{"unknown status", func(_ *Config, f *fakeService) { f.status = "approved-ish" }},
 		{"http error", nil},
@@ -324,11 +326,15 @@ func TestDeclaredCapabilitiesNeverRaise(t *testing.T) {
 		t.Fatalf("grade: %+v %v", out, err)
 	}
 	// The service declares less than configured: the approval is graded down.
-	a, _ = setup(t, func(_ *Config, f *fakeService) { f.caps = `{"name":"Desk app","shows_action":false,"separate_device":false}` })
+	a, _ = setup(t, func(_ *Config, f *fakeService) {
+		f.caps = `{"name":"Desk app","shows_action":false,"separate_device":false}`
+	})
 	if out, err, _ := approve(t, a); err != nil || out.Grade.Tier != 1 || out.Grade.Separation != gate.AssuranceNone {
 		t.Fatalf("grade: %+v %v", out, err)
 	}
-	a, _ = setup(t, func(_ *Config, f *fakeService) { f.caps = `{"name":"x","shows_action":true,"separate_device":true,"max_tier":2}` })
+	a, _ = setup(t, func(_ *Config, f *fakeService) {
+		f.caps = `{"name":"x","shows_action":true,"separate_device":true,"max_tier":2}`
+	})
 	if out, _, _ := approve(t, a); out.Grade.Tier != 2 {
 		t.Fatalf("grade: %+v", out.Grade)
 	}
@@ -350,7 +356,9 @@ func TestThroughGate(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle(g.Prefix(), g.Handler())
 	mux.Handle("POST /grant", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresenceDisplay},
-		Summarize: func(*http.Request, []byte) (gate.Summary, error) { return gate.Summary{Verb: "Approve grant", Risk: "submit"}, nil }})(
+		Summarize: func(*http.Request, []byte) (gate.Summary, error) {
+			return gate.Summary{Verb: "Approve grant", Risk: "submit"}, nil
+		}})(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
 	do := func(user, method, path, body string, hdr ...string) (int, map[string]any) {
 		r := httptest.NewRequest(method, "https://portal.test"+path, strings.NewReader(body))
