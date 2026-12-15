@@ -89,15 +89,16 @@ type Config struct {
 
 // Gate is the verifier. Create one with New and wrap routes with Guard.
 type Gate struct {
-	cfg       Config
-	approvers map[string]Approver
-	order     []string
-	store     Store
-	key       receipt.Key
-	audit     audit.Sink
-	now       func() time.Time
-	limiter   *limiter
-	mux       *http.ServeMux
+	cfg          Config
+	approvers    map[string]Approver
+	order        []string
+	store        Store
+	key          receipt.Key
+	audit        audit.Sink
+	now          func() time.Time
+	limiter      *limiter
+	tokenLimiter *limiter
+	mux          *http.ServeMux
 }
 
 // New builds a gate. It does not fail over missing optional integrations; a gate with no approver simply
@@ -157,6 +158,8 @@ func New(cfg Config) (*Gate, error) {
 		g.audit = audit.JSONLines(os.Stdout)
 	}
 	g.limiter = newLimiter(cfg.MaxPerMinute, g.now)
+	// A page takes a token for every protected action, asked or not, so tokens get a wider allowance.
+	g.tokenLimiter = newLimiter(cfg.MaxPerMinute*10, g.now)
 	for _, a := range cfg.Approvers {
 		info := a.Info()
 		if info.ID == "" || strings.ContainsAny(info.ID, "/ ?#") {
@@ -371,7 +374,7 @@ func (rt Route) valid() bool {
 	seen := map[string]bool{}
 	for _, h := range rt.BindHeaders {
 		l := strings.ToLower(h)
-		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) {
+		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) || l == strings.ToLower(HeaderEvidence) {
 			return false
 		}
 		seen[l] = true

@@ -858,6 +858,15 @@ func TestAskOnlyWhenARequestLooksAutomated(t *testing.T) {
 			t.Errorf("%s: status %d, handler ran %d times", name, w.Code, len(h.ran))
 		}
 	}
+	// Bob presenting Alice's token is asked, and Alice's token is not used up by it.
+	alices := h.evidence("alice", nil, human)
+	h.clk.add(5 * time.Second)
+	if w := h.do("POST", "/soft", "bob", `1`, HeaderEvidence, alices); w.Code != http.StatusUnauthorized {
+		t.Fatalf("bob passed with alice's token: %d", w.Code)
+	}
+	if w := h.do("POST", "/soft", "alice", `1`, HeaderEvidence, alices); w.Code != 200 {
+		t.Fatalf("alice's token was spent by bob: %d", w.Code)
+	}
 	// One partial signal alone is not enough to bother a person: a password manager fills a field without keys.
 	e := h.evidence("alice", map[string]bool{"text_without_keys": true}, human)
 	h.clk.add(5 * time.Second)
@@ -865,9 +874,10 @@ func TestAskOnlyWhenARequestLooksAutomated(t *testing.T) {
 		t.Fatalf("one partial signal was enough to ask: %d", w.Code)
 	}
 	// A suspected request still completes the ordinary way: approve, retry, run once.
+	before := len(h.ran)
 	a := h.challenge("/soft", "alice", `2`)
 	tok := h.approve(a.ID, "alice", "pk")
-	if w := h.do("POST", "/soft", "alice", `2`, HeaderApproval, tok); w.Code != 200 || len(h.ran) != 3 {
+	if w := h.do("POST", "/soft", "alice", `2`, HeaderApproval, tok); w.Code != 200 || len(h.ran) != before+1 {
 		t.Fatalf("an approved retry did not run: %d %s", w.Code, w.Body)
 	}
 }

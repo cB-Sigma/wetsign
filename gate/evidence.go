@@ -148,8 +148,10 @@ func (g *Gate) judge(ctx context.Context, r *http.Request, subject string) Verdi
 	if err := json.Unmarshal(raw, &e); err != nil || e.V != 1 || e.Token == "" || len(e.Signals) > 64 || len(e.Counts) > 64 {
 		return worst("bad_evidence")
 	}
-	// The token is taken, so one page token vouches for one request.
-	stored, err := g.store.Take(ctx, evidenceKey(e.Token))
+	// Look before taking: a token is used up only by the subject it was issued to, so nobody can spend
+	// someone else's. Then it is taken, so one page token vouches for one request.
+	key := evidenceKey(e.Token)
+	peek, err := g.store.Get(ctx, key)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return worst("bad_token")
@@ -157,8 +159,14 @@ func (g *Gate) judge(ctx context.Context, r *http.Request, subject string) Verdi
 		return worst("unavailable")
 	}
 	var pt pageToken
-	if json.Unmarshal(stored, &pt) != nil || pt.Subject != subject {
+	if json.Unmarshal(peek, &pt) != nil || pt.Subject != subject {
 		return worst("bad_token")
+	}
+	if _, err := g.store.Take(ctx, key); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return worst("bad_token") // used by a concurrent request
+		}
+		return worst("unavailable")
 	}
 	age := g.now().Sub(pt.Issued)
 	scorer := g.cfg.Scorer
@@ -215,7 +223,7 @@ func (g *Gate) apiEvidenceToken(w http.ResponseWriter, r *http.Request) {
 		g.denial(refuse(http.StatusForbidden, "no_identity", "sign in first")).Write(w)
 		return
 	}
-	if !g.limiter.allow("e:" + id.Subject) {
+	if !g.tokenLimiter.allow(id.Subject) {
 		g.denial(refuse(http.StatusTooManyRequests, "rate_limited", "too many requests; wait a minute")).Write(w)
 		return
 	}
