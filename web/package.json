@@ -1,0 +1,52 @@
+{
+  "name": "@cb-sigma/wetsign",
+  "version": "0.1.0",
+  "description": "A human approval bound to the exact action: the browser side of wetsign (fetch wrapper and web components).",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cB-Sigma/wetsign.git",
+    "directory": "web"
+  },
+  "homepage": "https://github.com/cB-Sigma/wetsign",
+  "keywords": [
+    "approval",
+    "webauthn",
+    "passkey",
+    "step-up",
+    "web-components"
+  ],
+  "type": "module",
+  "main": "./dist/wetsign.js",
+  "module": "./dist/wetsign.js",
+  "types": "./dist/wetsign.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/wetsign.d.ts",
+      "import": "./dist/wetsign.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "happy-dom": "21.0.4",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

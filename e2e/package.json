@@ -1,0 +1,13 @@
+{
+  "name": "wetsign-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end tests of the wetsign demo portal in Chromium, with virtual WebAuthn authenticators.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node run.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

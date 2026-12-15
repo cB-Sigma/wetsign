@@ -1,0 +1,66 @@
+// The wire contract, as the page sees it. Everything here comes from the server; the page never invents any of it.
+
+export const PROBLEM_APPROVAL_REQUIRED = 'urn:wetsign:problem:approval-required';
+export const PROBLEM_REFUSED = 'urn:wetsign:problem:refused';
+export const DEFAULT_ENDPOINT = '/.wetsign/';
+export const DEFAULT_RETRY_HEADER = 'Wetsign-Approval';
+
+export interface SummaryField {
+  label: string;
+  value: string;
+}
+
+export interface Summary {
+  verb: string;
+  risk: string;
+  site?: string;
+  fields?: SummaryField[];
+}
+
+export interface ApproverView {
+  id: string;
+  kind: string;
+  label: string;
+  tier: number;
+  usable: boolean;
+}
+
+export interface ApprovalView {
+  id: string;
+  state: string;
+  challenge: string;
+  action_digest: string;
+  required: { tier: number; verified_separation?: boolean };
+  summary: Summary;
+  expires_at: number;
+  approvers: ApproverView[];
+  retry_token?: string;
+}
+
+export interface Challenge {
+  version: string;
+  code: string;
+  endpoint: string;
+  retry_header: string;
+  approval: ApprovalView;
+}
+
+export interface Problem {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  wetsign?: { version?: string; code?: string; [k: string]: unknown };
+}
+
+/** Options shared by wetsignFetch and the elements. */
+export interface WetsignOptions {
+  /** The gate's endpoint prefix. Defaults to the challenge's own, then to /.wetsign/. */
+  endpoint?: string;
+  /** Where a person can set up an approver that is not usable yet. No link is shown without it. */
+  enrollUrl?: string;
+  /** The fetch implementation to use. Defaults to the global fetch. */
+  fetch?: typeof fetch;
+  /** Where the approval dialog is attached. Defaults to document.body. */
+  container?: HTMLElement;
+}

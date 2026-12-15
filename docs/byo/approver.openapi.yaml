@@ -1,0 +1,268 @@
+openapi: 3.1.0
+info:
+  title: wetsign bring-your-own approver
+  version: "1"
+  summary: The four operations a service implements so that a wetsign gate can ask it for a human approval.
+  description: |
+    A wetsign gate calls this API to ask a system the adopter already runs (a citizen app, a bank's signing app,
+    a ticketing workflow) whether a human approved one action. This document is written from the point of view of
+    the approver service: the gate is the client.
+
+    **Every request is signed by the gate** with an RFC 9421 HTTP Message Signature in wetsign's narrow profile:
+    Ed25519 only, label `wetsign`, tag `wetsign-approver`, parameters `created`, `keyid`, `nonce` and `tag`.
+    The signature covers `@method`, `@authority`, `@path` and `@query`, and, on requests with a body,
+    `content-digest` and `content-type`. The body digest is RFC 9530 `Content-Digest` with `sha-256`.
+    A service MUST verify, before acting on any request:
+
+    1. `Signature-Input` and `Signature` carry exactly one signature labelled `wetsign`;
+    2. its `tag` is `wetsign-approver` and its `keyid` names the gate's hop key (published at the gate's
+       `{prefix}keys` endpoint as an `OKP`/`Ed25519` key with `use: "hop"`, or configured out of band);
+    3. it covers every component listed above, and `created` is less than 60 seconds old (and not in the future
+       by more than a minute);
+    4. the Ed25519 signature verifies over the RFC 9421 signature base;
+    5. on a request with a body, the received bytes match the `sha-256` entry of `Content-Digest`.
+
+    A service SHOULD reject a `nonce` it has already seen within the signature's lifetime. Go services can use
+    `httpsig.Verify` from the wetsign module, which performs checks 1 to 5.
+
+    **What the gate accepts.** An approval counts only when `GET /approvals/{id}` answers `approved` and echoes
+    the exact `challenge` the gate sent. A timeout, an HTTP error, a malformed body or an unknown status is a
+    refusal. When the gate is configured with the service's public key, the answer MUST also carry `signature`:
+    a base64url (no padding) Ed25519 signature over the bytes
+
+        "wetsign-approver-v1" || 0x00 || challenge
+
+    where `challenge` is the 32 raw bytes (not their base64url text). With the signature, the gate records the
+    binding as *verified*; without a configured key, as *asserted*.
+
+    **Grading.** The gate's operator configures the most this service can prove (tier 1, 2 or 3). What
+    `/capabilities` declares can lower an approval's grade, never raise it: `separate_device: false` limits it to
+    tier 1, `shows_action: false` to tier 2, and `max_tier` to that tier.
+
+    **Display.** Show the human `summary.verb`, `summary.site` and every field, as plain text, never as HTML.
+    Show a short fingerprint of the challenge if you can (for example its first eight hex digits), so that an
+    approval of the wrong request is noticeable.
+servers:
+  - url: https://approver.example/wetsign
+    description: The base URL configured at the gate. https is required except for localhost.
+security:
+  - gateSignature: []
+paths:
+  /capabilities:
+    get:
+      operationId: getCapabilities
+      summary: Declare what the service shows and where the approving act happens.
+      description: Read once by the gate at start-up. If it fails, the gate keeps running but refuses every approval through this service.
+      parameters:
+        - $ref: "#/components/parameters/SignatureInput"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: The declared capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Capabilities"
+  /approvals:
+    post:
+      operationId: createApproval
+      summary: Ask a human to approve one challenge.
+      parameters:
+        - $ref: "#/components/parameters/SignatureInput"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/ContentDigest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalRequest"
+      responses:
+        "201":
+          description: The approval was created. Any other status is a refusal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+  /approvals/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The ID the service returned from createApproval.
+        schema:
+          $ref: "#/components/schemas/ApprovalID"
+      - $ref: "#/components/parameters/SignatureInput"
+      - $ref: "#/components/parameters/Signature"
+    get:
+      operationId: getApproval
+      summary: The approval's status. The gate polls it while the page waits.
+      responses:
+        "200":
+          description: The current status. Any other HTTP status is an error to the gate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+    delete:
+      operationId: cancelApproval
+      summary: Cancel. Best effort; the gate has already voided the challenge.
+      responses:
+        "204":
+          description: Cancelled, or already finished.
+components:
+  securitySchemes:
+    gateSignature:
+      type: http
+      scheme: signature
+      description: RFC 9421 HTTP Message Signature by the gate's Ed25519 hop key, tag `wetsign-approver`. See the description above for the checks a service must make.
+  parameters:
+    SignatureInput:
+      name: Signature-Input
+      in: header
+      required: true
+      description: The signature parameters.
+      schema:
+        type: string
+      example: 'wetsign=("@method" "@authority" "@path" "@query" "content-digest" "content-type");created=1800000000;nonce="q1x0Jt2r3s4u5v6w7x8y9z";keyid="hop-AbCdEfGhIjk";tag="wetsign-approver"'
+    Signature:
+      name: Signature
+      in: header
+      required: true
+      description: The Ed25519 signature, as an RFC 8941 byte sequence.
+      schema:
+        type: string
+      example: "wetsign=:base64-signature-bytes:"
+    ContentDigest:
+      name: Content-Digest
+      in: header
+      required: true
+      description: RFC 9530 digest of the request body.
+      schema:
+        type: string
+      example: "sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:"
+  schemas:
+    Base64URL:
+      type: string
+      pattern: "^[A-Za-z0-9_-]+$"
+      description: base64url without padding.
+    ApprovalID:
+      type: string
+      pattern: "^[A-Za-z0-9._-]{1,128}$"
+      not:
+        enum: [".", ".."]
+    Capabilities:
+      type: object
+      required: [name, shows_action, separate_device]
+      properties:
+        name:
+          type: string
+          description: Shown in receipts.
+        shows_action:
+          type: boolean
+          description: The human sees the action's summary on the device where they approve.
+        separate_device:
+          type: boolean
+          description: The approving act happens on hardware other than the requester's desktop.
+        max_tier:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: The most the service claims. It can only lower the operator's configured tier.
+    Field:
+      type: object
+      required: [label, value]
+      properties:
+        label: { type: string, maxLength: 40 }
+        value: { type: string, maxLength: 200 }
+    Summary:
+      type: object
+      required: [verb, risk, fields]
+      properties:
+        verb:
+          type: string
+          maxLength: 120
+          description: 'The plain name of the action: "Pay ₹5,000 to Acme Ltd".'
+        risk:
+          type: string
+          enum: [payment, delete, sign, submit, change, other]
+        site:
+          type: string
+          maxLength: 80
+        fields:
+          type: array
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/Field"
+    ApprovalRequest:
+      type: object
+      required: [id, challenge, action_digest, subject, summary, required_tier, expires_at, requester]
+      properties:
+        id:
+          type: string
+          description: The gate's approval ID. A gate may send the same ID again when the human restarts; treat it as a new request.
+        challenge:
+          allOf: [{ $ref: "#/components/schemas/Base64URL" }]
+          description: The 32-byte challenge, SHA-256 over a domain label, a nonce and the action digest. Echo it exactly.
+        action_digest:
+          allOf: [{ $ref: "#/components/schemas/Base64URL" }]
+          description: The SHA-256 action digest the challenge was derived from.
+        subject:
+          type: string
+          description: The signed-in user who asked for the action (the requester), as the site identifies them.
+        summary:
+          $ref: "#/components/schemas/Summary"
+        required_tier:
+          type: integer
+          minimum: 1
+          maximum: 3
+        expires_at:
+          type: integer
+          description: Unix seconds. After this the gate accepts no approval.
+        requester:
+          type: object
+          required: [host]
+          properties:
+            site: { type: string, description: The site's display name. }
+            host: { type: string, description: The host the action was sent to. }
+    Created:
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: "#/components/schemas/ApprovalID"
+        display:
+          type: object
+          description: What the gate's page shows the requester while waiting.
+          properties:
+            message:
+              type: string
+              maxLength: 200
+            code:
+              type: string
+              maxLength: 16
+              description: A short code to type or compare on the approving device.
+            url:
+              type: string
+              format: uri
+              description: An https URL the page offers to open. Do not use one if approval in the requester's own browser would defeat the point.
+    Status:
+      type: object
+      required: [status, challenge]
+      properties:
+        status:
+          type: string
+          enum: [pending, approved, denied, expired]
+        challenge:
+          allOf: [{ $ref: "#/components/schemas/Base64URL" }]
+          description: The challenge the human approved. Must equal the one sent, byte for byte.
+        approver_subject:
+          type: string
+          description: Who approved. Required when the gate demands that approver and requester differ.
+        signature:
+          allOf: [{ $ref: "#/components/schemas/Base64URL" }]
+          description: 'Ed25519 over "wetsign-approver-v1" || 0x00 || challenge (raw bytes). Required when the gate has the service''s public key.'
+        evidence:
+          type: object
+          maxProperties: 32
+          description: Copied into the gate's receipt as it is; at most 4 KiB. No secrets.

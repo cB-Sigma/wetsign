@@ -1,0 +1,80 @@
+{{define "content"}}
+<h1>Dashboard</h1>
+<p class="lede">Three high-risk actions. Each one stops for a fresh approval by a person, bound to exactly what you send; change anything after approving and it is refused.</p>
+<div class="cards">
+  <section class="card" aria-labelledby="pay-title">
+    <h2 id="pay-title">Pay a supplier</h2>
+    <p class="muted">Needs tier 1: confirm on this device with a passkey. Strong friction, not proof of a separate device.</p>
+    <wetsign-action id="pay" label="Pay ₹5,000 to Acme Ltd" risk="payment" enroll-url="/security">
+      <form action="/api/pay" method="post" class="stack">
+        <label for="pay-payee">Payee</label>
+        <input id="pay-payee" name="payee" value="Acme Ltd" required maxlength="60">
+        <label for="pay-amount">Amount in rupees</label>
+        <input id="pay-amount" name="amount" type="number" value="5000" min="1" max="10000000" step="1" required>
+        <button type="submit" class="primary"></button>
+      </form>
+    </wetsign-action>
+    <p class="result" role="status" aria-live="polite" data-result-for="pay"></p>
+  </section>
+
+  <section class="card" aria-labelledby="filing-title">
+    <h2 id="filing-title">Submit a tax filing</h2>
+    <p class="muted">Needs tier 3: approve on your phone, which shows the filing. Strong friction: the site cannot prove what the phone showed.</p>
+    <wetsign-action id="filing" json label="Submit GSTR-3B for 2026-11" risk="submit" enroll-url="/security">
+      <form action="/api/filing" method="post" class="stack">
+        <label for="filing-form">Form</label>
+        <select id="filing-form" name="form">
+          <option value="GSTR-3B" selected>GSTR-3B (monthly summary return)</option>
+          <option value="GSTR-1">GSTR-1 (outward supplies)</option>
+          <option value="ITR-1">ITR-1 (income tax return)</option>
+        </select>
+        <label for="filing-period">Period</label>
+        <input id="filing-period" name="period" type="month" value="2026-11" required>
+        <label for="filing-tax">Tax payable in rupees</label>
+        <input id="filing-tax" name="tax" type="number" value="1200" min="0" step="1" required>
+        <button type="submit" class="primary"></button>
+      </form>
+    </wetsign-action>
+    <p class="result" role="status" aria-live="polite" data-result-for="filing"></p>
+  </section>
+
+  <section class="card danger" aria-labelledby="delete-title">
+    <h2 id="delete-title">Delete your account</h2>
+    <p class="muted">Needs tier 2 with verified separation: only a registered, attested hardware security key can approve it. This is the one approval here that is enforceable: the action cannot complete without the key.</p>
+    {{if not .Hardware}}<p class="note">This demo was started without hardware keys (<code>-key-roots</code> and <code>-key-aaguids</code>), so no approver can meet this requirement and the action is refused. There is no weaker fallback.</p>{{end}}
+    <wetsign-action id="delete" label="Delete account permanently" risk="delete" enroll-url="/security">
+      <form action="/api/delete-account" method="post">
+        <button type="submit" class="danger"></button>
+      </form>
+    </wetsign-action>
+    <p class="result" role="status" aria-live="polite" data-result-for="delete"></p>
+  </section>
+</div>
+
+<div class="cards two">
+  <section class="card" aria-labelledby="log-title">
+    <h2 id="log-title">Results</h2>
+    <ul id="log" class="log">{{range .State.Log}}<li><time>{{clock .Time}}</time> {{.Text}}</li>{{end}}</ul>
+    <p id="log-empty" class="muted"{{if .State.Log}} hidden{{end}}>Nothing has happened yet.</p>
+  </section>
+
+  <section class="card" aria-labelledby="receipt-title">
+    <h2 id="receipt-title">What just happened</h2>
+    <div id="receipt">
+      {{with .State.Receipt}}
+      <p class="verb">{{.Verb}}</p>
+      <dl class="facts">
+        <dt>Approved with</dt><dd>{{.ApproverWords}}</dd>
+        <dt>Tier</dt><dd>{{.TierWords}}</dd>
+        <dt>Binding</dt><dd>{{.BindingWords}}</dd>
+        <dt>Separation</dt><dd>{{.SeparationWords}}</dd>
+        <dt>Display</dt><dd>{{.DisplayWords}}</dd>
+        <dt>Receipt</dt><dd><code>{{.ID}}</code></dd>
+      </dl>
+      {{else}}
+      <p class="muted">No action has been approved yet. After one is, its signed receipt is explained here.</p>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{end}}
