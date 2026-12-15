@@ -100,6 +100,7 @@ interface State {
   moves: number[];
   counts: { pointer_moves: number; key_downs: number; touches: number };
   lastDown: Press | null;
+  lastUpAt: number;
   lastOver: { el: Element; at: number; before: number } | null;
   lastActivationKey: Press | null;
   pendingKey: { el: Element; at: number; imeLike: boolean } | null;
@@ -119,6 +120,7 @@ function fresh(): State {
     moves: [],
     counts: { pointer_moves: 0, key_downs: 0, touches: 0 },
     lastDown: null,
+    lastUpAt: -Infinity,
     lastOver: null,
     lastActivationKey: null,
     pendingKey: null,
@@ -292,7 +294,9 @@ function onPress(e: Event): void {
 }
 
 function onPersonEvent(e: Event): void {
-  if (trusted(e)) s.lastPersonEventAt = clock();
+  if (!trusted(e)) return;
+  s.lastPersonEventAt = clock();
+  if (e.type === 'pointerup' || (e.type === 'mouseup' && !hasPointerEvents)) s.lastUpAt = s.lastPersonEventAt;
 }
 
 /**
@@ -383,8 +387,8 @@ function onInput(e: Event): void {
  * The click checks, for every click (kept as the possible trigger of the next protected request) and recorded on
  * watched elements:
  *
- * click_without_pointer: a click with no pointer or mouse press on the same element (or its label) in the 1.5 s
- * before, that is not keyboard activation (Enter or Space on it, or Enter in its form) and not part of a touch or
+ * click_without_pointer: a click with no pointer or mouse press on the same element (or its label) pressed or
+ * released in the 1.5 s before, that is not keyboard activation (Enter or Space on it, or Enter in its form) and not part of a touch or
  * pen sequence. Programs that "press" a control through the page or the accessibility tree produce it; so do
  * screen readers, voice control and switch access, which is why it is a partial signal.
  *
@@ -406,7 +410,10 @@ function onClick(e: Event): void {
     const key = s.lastActivationKey;
     const keyboard = !!key && at - key.at < lookback && related(key.el, el, true);
     const touch = at - s.lastTouchAt < lookback;
-    const down = s.lastDown && at - s.lastDown.at < lookback && related(s.lastDown.el, el) ? s.lastDown : null;
+    // A press counts when it, or its release (a press can be held for long), was recent.
+    const d = s.lastDown;
+    const recent = !!d && (at - d.at < lookback || (s.lastUpAt >= d.at && at - s.lastUpAt < PRESS_LOOKBACK_MS));
+    const down = d && recent && related(d.el, el) ? d : null;
     if (!down && !keyboard && !touch) signals.push('click_without_pointer');
     if (down && down.type === 'mouse' && !keyboard) {
       const over = s.lastOver;
