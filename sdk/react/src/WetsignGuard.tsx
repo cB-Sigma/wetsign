@@ -19,6 +19,8 @@ export interface WetsignGuardProps {
   trapPrompt?: string;
   /** A link (http(s) or relative) the instruction points to. Following it is the trap. Other schemes are ignored. */
   trapHref?: string;
+  /** Who can find your own trap: 'page' (default, markup only) or 'assistive' (the accessibility tree too). */
+  trapReach?: 'page' | 'assistive';
   /** A hidden "Confirm" button no person meets. Default on. */
   decoy?: boolean;
   /** The first button must be pressed and held: true for 1200 ms, or the time in ms. Pressing twice within 3 s also works. */
@@ -53,7 +55,7 @@ function setRef<T>(ref: ForwardedRef<T>, value: T | null): void {
  * Renders the <wetsign-guard> element. Safe to render on the server: the element comes to life in the browser.
  */
 export const WetsignGuard = forwardRef<HTMLElement, WetsignGuardProps>(function WetsignGuard(
-  { children, notice, trap, trapPrompt, trapHref, decoy, hold, ask, debug, className, style, id, onSignal, onTrap },
+  { children, notice, trap, trapPrompt, trapHref, trapReach, decoy, hold, ask, debug, className, style, id, onSignal, onTrap },
   ref,
 ) {
   const settings = useWetsignSettings();
@@ -100,6 +102,7 @@ export const WetsignGuard = forwardRef<HTMLElement, WetsignGuardProps>(function 
       trap: trap === false ? 'off' : undefined,
       'trap-prompt': trapPrompt || undefined,
       'trap-href': trapHref || undefined,
+      'trap-reach': trapReach || undefined,
       decoy: decoy === false ? 'off' : undefined,
       hold: holdAttr,
       ask: ask ? '' : undefined,

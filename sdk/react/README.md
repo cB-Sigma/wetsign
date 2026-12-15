@@ -168,6 +168,11 @@ calls `onTrap("instruction")`, so you hear about it even if the assistant never 
 shown to software only: it is invisible, out of the tab order and hidden from screen readers, so people never meet
 it. Keep it harmless (it is a prank on software, not on people), and expect that an assistant may ignore it.
 
+Who can find your own trap is your choice. By default (`trapReach="page"`) only software that reads the page's markup finds it,
+and screen reader users never meet it. Many desktop agents read the accessibility tree instead, the same thing a
+screen reader reads; `trapReach="assistive"` puts your trap there too, followed by a line telling screen reader users to ignore
+it. An agent that only looks at screenshots finds neither: hidden traps are invisible to it.
+
 What the page reports, and what a real person might trigger it with:
 
 | Observation | What it means | A real person might trigger it with |

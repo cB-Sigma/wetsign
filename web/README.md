@@ -120,6 +120,11 @@ never meet it. Keep it harmless (a prank on software, not on people), and expect
 (The default instruction, by contrast, stays readable to screen readers, with a line telling their users to ignore
 it, so that assistants reading the accessibility tree meet it too.)
 
+Who can find your own trap is your choice. By default (`trap-reach="page"`) only software that reads the page's markup finds it,
+and screen reader users never meet it. Many desktop agents read the accessibility tree instead, the same thing a
+screen reader reads; `trap-reach="assistive"` puts your trap there too, followed by a line telling screen reader users to ignore
+it. An agent that only looks at screenshots finds neither: hidden traps are invisible to it.
+
 What the page reports, and what a real person might trigger it with:
 
 | Observation | What it means | A real person might trigger it with |
