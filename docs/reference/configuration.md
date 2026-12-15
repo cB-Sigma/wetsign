@@ -217,6 +217,24 @@ Exactly one of `opa` or `authzen` ([policy](../integrations/policy.md)).
 | `policy.authzen.token_file` | path | none | A bearer token, read on every call. |
 | `policy.authzen.timeout` | duration | `2s` | Bounds one evaluation. Experimental. |
 
+## score
+
+What decides whether a request looks automated, on routes with `when: suspected`. Experimental
+([CAPTCHA scores](../integrations/captcha-scores.md)).
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `score.builtin` | bool | `true` | The gate's own reading of the page's evidence. With `false`, at least one source is required. |
+| `score.sources[].type` | string | **required** | `recaptcha` (v3), `turnstile` or `hcaptcha`. |
+| `score.sources[].secret_env` | string | | The name of an environment variable holding the secret key. Exactly one of this or `secret_file`. |
+| `score.sources[].secret_file` | path | | A file holding the secret key. |
+| `score.sources[].hostnames` | list of strings | **required** | The sites the token may have been solved on. |
+| `score.sources[].action` | string | none | When set, the action the service reports must equal it. |
+| `score.sources[].site_key` | string | none | hCaptcha only: sent so hCaptcha refuses a token for another site key. |
+| `score.sources[].max_age` | duration | `2m` | How long ago the challenge may have been solved. |
+| `score.sources[].timeout` | duration | `5s` | Bounds one call to the service. |
+| `score.sources[].endpoint` | URL | the service's | A regional or test verification URL. https unless loopback. |
+
 ## Not in the YAML
 
 Settable in Go only: the gate's `MaxAttempts` (failed attempts per approval, default 5), the built-in approver's

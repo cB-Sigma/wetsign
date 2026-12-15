@@ -127,8 +127,14 @@ const RISKS = new Set(['payment', 'delete', 'sign', 'submit', 'change', 'other']
 /** The header the page sends its observations in. It is read by the engine and removed before the handler runs. */
 export const EVIDENCE_HEADER = 'wetsign-evidence';
 const MAX_EVIDENCE = 8192;
+/**
+ * The header the page sends a CAPTCHA service's token in (reCAPTCHA, Turnstile, hCaptcha), for the score sources
+ * configured in the score option. It is read by the engine and removed before the handler runs.
+ */
+export const CAPTCHA_HEADER = 'wetsign-captcha';
+const MAX_CAPTCHA = 4096;
 /** Headers wetsign itself reads or sets; a route cannot bind them. */
-const RESERVED = new Set(['wetsign-approval', 'wetsign-receipt', EVIDENCE_HEADER]);
+const RESERVED = new Set(['wetsign-approval', 'wetsign-receipt', EVIDENCE_HEADER, CAPTCHA_HEADER]);
 
 /** Checks a route's static parts once, when the app starts, so mistakes fail loudly then. */
 export function validateRoute(r: { tier: unknown; risk?: unknown; bindHeaders?: unknown; when?: unknown; threshold?: unknown }): void {
@@ -380,6 +386,11 @@ export class WetsignCore<Req extends IncomingMessage = IncomingMessage> {
       const evidence = req.headersDistinct[EVIDENCE_HEADER];
       if (evidence && evidence.length === 1 && evidence[0].length > 0 && evidence[0].length <= MAX_EVIDENCE) {
         headers[EVIDENCE_HEADER] = [evidence[0]];
+      }
+      // A CAPTCHA token, under the same rule: one value or none, and none counts as automated.
+      const captcha = req.headersDistinct[CAPTCHA_HEADER];
+      if (captcha && captcha.length === 1 && captcha[0].length > 0 && captcha[0].length <= MAX_CAPTCHA) {
+        headers[CAPTCHA_HEADER] = [captcha[0]];
       }
       const payload = {
         request: {

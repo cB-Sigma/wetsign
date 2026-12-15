@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { parse as parseQuery } from 'node:querystring';
 import { BodyError, bytes, hasBody, isJson, isUrlencoded, parseBody, rawBodyOf, readStream, type BodyCarrier } from './body.js';
-import { EVIDENCE_HEADER, sendDenial, targetOf, validateRoute, WetsignCore, type Approved, type Field, type Level, type Release, type Risk, type When } from './core.js';
+import { CAPTCHA_HEADER, EVIDENCE_HEADER, sendDenial, targetOf, validateRoute, WetsignCore, type Approved, type Field, type Level, type Release, type Risk, type When } from './core.js';
 import { problem } from './problem.js';
 
 declare global {
@@ -115,9 +115,10 @@ function applyRelease(req: AnyRequest, rel: Release, limit: number): void {
   for (const name of Object.keys(h)) {
     if (name.includes('_') || OVERRIDES.has(name)) Reflect.deleteProperty(h, name);
   }
-  // The approval token and the page's observations were for wetsign; a receipt is set below only when there is one.
+  // The approval token, the page's observations and a CAPTCHA token were for wetsign; a receipt is set below only when there is one.
   dropHeader(req, 'wetsign-approval');
   dropHeader(req, EVIDENCE_HEADER);
+  dropHeader(req, CAPTCHA_HEADER);
   dropHeader(req, 'wetsign-receipt');
   for (const f of rel.headers) setOrDelete(h, f.label, f.value);
   setOrDelete(h, 'content-type', rel.contentType);

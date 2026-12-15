@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -76,6 +77,38 @@ type File struct {
 	HopKeyFile string  `yaml:"hop_key_file"`
 	Audit      *Audit  `yaml:"audit"`
 	Policy     *Policy `yaml:"policy"`
+	// Score says what decides whether a request "looks automated" on routes with when: suspected.
+	Score *Score `yaml:"score"`
+}
+
+// Score configures the scores behind when: suspected. Experimental.
+type Score struct {
+	// Builtin is the gate's own reading of what the page observed (the Wetsign-Evidence header). On unless set
+	// to false; with false, at least one source is required.
+	Builtin *bool `yaml:"builtin"`
+	// Sources are CAPTCHA services the adopter already runs. Each is asked, and the worst score stands.
+	Sources []ScoreSource `yaml:"sources"`
+}
+
+// ScoreSource is one CAPTCHA service. The page sends the service's token in the Wetsign-Captcha header.
+type ScoreSource struct {
+	// Type is recaptcha (v3), turnstile or hcaptcha.
+	Type string `yaml:"type"`
+	// The secret key: exactly one of a file that holds it or the name of an environment variable that does.
+	SecretFile string `yaml:"secret_file"`
+	SecretEnv  string `yaml:"secret_env"`
+	// Hostnames the token may have been solved on. Required.
+	Hostnames []string `yaml:"hostnames"`
+	// Action, when set, must equal the action the service reports.
+	Action string `yaml:"action"`
+	// SiteKey is hCaptcha's site key, sent so hCaptcha refuses a token from another site. hcaptcha only.
+	SiteKey string `yaml:"site_key"`
+	// Endpoint replaces the service's siteverify URL: a regional endpoint (Turnstile's for mainland China), or a
+	// local fake in tests. It must be https, except on the loopback interface. Default: the service's own.
+	Endpoint string `yaml:"endpoint"`
+	// MaxAge is how long ago the challenge may have been solved. Default 2m.
+	MaxAge  Duration `yaml:"max_age"`
+	Timeout Duration `yaml:"timeout"`
 }
 
 type Identity struct {
@@ -292,6 +325,20 @@ func Parse(raw []byte) (*File, error) {
 	}
 	if p := f.Policy; p != nil {
 		need((p.AuthZEN != nil) != (p.OPA != nil), "policy needs exactly one of authzen or opa")
+	}
+	if sc := f.Score; sc != nil {
+		need(sc.Builtin == nil || *sc.Builtin || len(sc.Sources) > 0, "score.builtin: false needs at least one of score.sources, or nothing could ever pass")
+		for i, src := range sc.Sources {
+			at := fmt.Sprintf("score.sources[%d]", i)
+			need(src.Type == "recaptcha" || src.Type == "turnstile" || src.Type == "hcaptcha", at+": type must be recaptcha, turnstile or hcaptcha")
+			need((src.SecretFile != "") != (src.SecretEnv != ""), at+": exactly one of secret_file or secret_env is required")
+			need(len(src.Hostnames) > 0, at+": hostnames is required: a token solved on another site must not count")
+			for _, h := range src.Hostnames {
+				need(h != "" && !strings.ContainsAny(h, "/:@ "), at+": hostnames must be plain host names, such as portal.example")
+			}
+			need(src.SiteKey == "" || src.Type == "hcaptcha", at+": site_key applies to hcaptcha only")
+			need(src.MaxAge >= 0 && src.Timeout >= 0, at+": max_age and timeout cannot be negative")
+		}
 	}
 	for id, t := range f.Caps {
 		need(t >= 1 && t <= 3, fmt.Sprintf("caps.%s must be 1, 2 or 3", id))

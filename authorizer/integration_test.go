@@ -303,6 +303,20 @@ func (w *world) exercise() {
 	t.Logf("1. ungated GET /home?q=1: client %d; check request %s %s Host=%s headers:%s", r.Status, checks[0].Method, checks[0].URI,
 		checks[0].Host, redact(checks[0].Header))
 
+	// 1b. The page's evidence and CAPTCHA token reach the gate and, with the example's header rules, not the
+	// application.
+	r = w.send("GET", "/home", "alice", "", gate.HeaderEvidence, "ev", gate.HeaderCaptcha, "tok")
+	ups, checks = w.upstream.take(), w.checks.take()
+	if r.Status != 200 || len(ups) != 1 || len(checks) != 1 {
+		t.Fatalf("1b. ungated request with evidence: %d, upstream %d, checks %d", r.Status, len(ups), len(checks))
+	}
+	if checks[0].Header.Get(gate.HeaderEvidence) != "ev" || checks[0].Header.Get(gate.HeaderCaptcha) != "tok" {
+		t.Errorf("1b. the proxy did not show the gate the evidence and CAPTCHA headers:%s", redact(checks[0].Header))
+	}
+	if ups[0].Header.Get(gate.HeaderEvidence) != "" || ups[0].Header.Get(gate.HeaderCaptcha) != "" {
+		t.Errorf("1b. the proxy forwarded the evidence or CAPTCHA header to the application")
+	}
+
 	// 2. The first attempt at a gated action is challenged, and the challenge reaches the client intact.
 	r = w.send("POST", "/api/pay?x=1", "alice", body)
 	checks = w.checks.take()
@@ -690,7 +704,7 @@ func envoyConfig(t *testing.T, w *world, hygiene bool) string {
                 request_mutations:
                 - remove: wetsign-receipt`
 		drop = `
-                request_headers_to_remove: [wetsign-approval]`
+                request_headers_to_remove: [wetsign-approval, wetsign-evidence, wetsign-captcha]`
 	}
 	return fmt.Sprintf(`static_resources:
   listeners:
@@ -731,6 +745,8 @@ func envoyConfig(t *testing.T, w *world, hygiene bool) string {
                 - {exact: content-type}
                 - {exact: content-encoding}
                 - {exact: wetsign-approval}
+                - {exact: wetsign-evidence}
+                - {exact: wetsign-captcha}
                 - {exact: x-user}
               http_service:
                 server_uri:
@@ -834,7 +850,9 @@ func traefikConfig(t *testing.T, w *world, hygiene bool) string {
     wetsign-strip:
       headers:
         customRequestHeaders:
-          Wetsign-Approval: ""`
+          Wetsign-Approval: ""
+          Wetsign-Evidence: ""
+          Wetsign-Captcha: ""`
 	}
 	return fmt.Sprintf(`http:
   routers:
@@ -856,7 +874,7 @@ func traefikConfig(t *testing.T, w *world, hygiene bool) string {
         forwardBody: true
         maxBodySize: %d
         trustForwardHeader: false
-        authRequestHeaders: [X-User, Cookie, Content-Type, Content-Encoding, Wetsign-Approval]
+        authRequestHeaders: [X-User, Cookie, Content-Type, Content-Encoding, Wetsign-Approval, Wetsign-Evidence, Wetsign-Captcha]
         authResponseHeaders: [Wetsign-Receipt]%s
   services:
     wetsign:

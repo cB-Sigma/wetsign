@@ -46,11 +46,12 @@ Settings that must stay as they are:
 - `failure_mode_allow: false`. With `true`, requests pass when wetsign cannot be reached.
 - `with_request_body.allow_partial_message: false`, and `max_request_bytes` no larger than `max_body`.
 - The check on every route except `/.wetsign/`. Do not turn off body buffering on a checked route.
-- `allowed_headers` includes the session cookie (or your identity header), `content-type`, `content-encoding` and
-  `wetsign-approval`; `allowed_upstream_headers` includes `wetsign-receipt`; `allowed_client_headers` includes
+- `allowed_headers` includes the session cookie (or your identity header), `content-type`, `content-encoding`,
+  `wetsign-approval`, and for routes with `when: suspected` also `wetsign-evidence` and `wetsign-captcha`; `allowed_upstream_headers` includes `wetsign-receipt`; `allowed_client_headers` includes
   `www-authenticate`, `content-type` and `cache-control`, so the page receives the challenge.
 - A `header_mutation` filter removes a client-supplied `wetsign-receipt` before the check, and the route removes the
-  spent `wetsign-approval`. Envoy does neither by default.
+  spent `wetsign-approval` (and `wetsign-evidence` and `wetsign-captcha`, which are for wetsign only). Envoy does
+  neither by default.
 
 What the test showed: an over-limit body gets Envoy's own `413`; with the check endpoint down, every request gets
 `403` with an empty body and nothing passes; path variants reach the check unchanged and are refused. Details in the
@@ -77,11 +78,12 @@ Settings that must stay as they are:
 - `forwardBody: true`, and `maxBodySize` set (the default is no limit) and no larger than `max_body`.
 - `trustForwardHeader: false`.
 - The middleware on every router except the one for `/.wetsign/`.
-- `authRequestHeaders` includes the session cookie, `Content-Type`, `Content-Encoding` and `Wetsign-Approval`;
+- `authRequestHeaders` includes the session cookie, `Content-Type`, `Content-Encoding` and `Wetsign-Approval`, and
+  for routes with `when: suspected` also `Wetsign-Evidence` and `Wetsign-Captcha`;
   `authResponseHeaders` includes `Wetsign-Receipt`, which also removes a client's own copy on routers that use the
   middleware.
-- A headers middleware (`wetsign-strip` in the example) removes the spent `Wetsign-Approval`. Traefik forwards it
-  otherwise.
+- A headers middleware (`wetsign-strip` in the example) removes the spent `Wetsign-Approval`, and
+  `Wetsign-Evidence` and `Wetsign-Captcha`. Traefik forwards them otherwise.
 
 What the test showed: an over-limit body gets a bare `401` with no body, which the page does not treat as a
 challenge; with the check endpoint down, every request gets `500` and nothing passes. Traefik cleans some paths

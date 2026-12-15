@@ -278,6 +278,12 @@ func Build(ctx context.Context, f *File, log *slog.Logger) (*Server, error) {
 		}
 	}
 
+	// Scores for when: suspected.
+	if cfg.RiskSources, err = scoreSources(f); err != nil {
+		return nil, err
+	}
+	cfg.NoBuiltinEvidence = f.Score != nil && f.Score.Builtin != nil && !*f.Score.Builtin
+
 	g, err := gate.New(cfg)
 	if err != nil {
 		return nil, err

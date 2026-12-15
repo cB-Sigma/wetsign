@@ -106,6 +106,7 @@ nav:
       - Policy: integrations/policy.md
       - AuthZEN context: policy/authzen-context.md
       - Proxies: integrations/proxies.md
+      - CAPTCHA scores: integrations/captcha-scores.md
   - Security:
       - Threat model: security/threat-model.md
       - Security model: security/security-model.md

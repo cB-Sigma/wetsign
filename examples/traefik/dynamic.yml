@@ -36,18 +36,21 @@ http:
         trustForwardHeader: false
         # What the gate needs from the original request. Add your session cookie or identity headers here if they
         # are named differently.
-        authRequestHeaders: [Cookie, Content-Type, Content-Encoding, Wetsign-Approval]
+        authRequestHeaders: [Cookie, Content-Type, Content-Encoding, Wetsign-Approval, Wetsign-Evidence, Wetsign-Captcha]
         # Copied onto the request forwarded to the application when the gate allows it. Traefik also removes a
         # client's own header of this name from the forwarded request.
         authResponseHeaders: [Wetsign-Receipt]
         # Traefik 3.4 and later only: send the check with the original method instead of GET. wetsign reads the
         # method from X-Forwarded-Method either way.
         # preserveRequestMethod: true
-    # The retry token is spent by the time the request is forwarded; the application has no use for it.
+    # The retry token is spent by the time the request is forwarded, and the page's evidence and CAPTCHA token
+    # (routes with when: suspected) were for wetsign: the application has no use for them.
     wetsign-strip:
       headers:
         customRequestHeaders:
           Wetsign-Approval: ""
+          Wetsign-Evidence: ""
+          Wetsign-Captcha: ""
 
   services:
     wetsign:

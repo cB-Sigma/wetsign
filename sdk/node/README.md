@@ -186,6 +186,27 @@ Every request let through this way is recorded (audit event `wetsign.passed`, wi
 > a person. Keep the default `when: 'always'` for any action where a miss is not acceptable, such as payments,
 > deletes and changes to who can sign in.
 
+### With the CAPTCHA you already run (experimental)
+
+If your pages already run reCAPTCHA v3, Cloudflare Turnstile or hCaptcha, its verdict can count too. The page sends
+the widget's token in the `Wetsign-Captcha` header; wetsign asks the service about it and the worst score stands.
+A missing, refused, stale or unverifiable token counts as 100. The header is removed before your handler runs.
+
+```js
+createWetsign({
+  // ...
+  score: {
+    builtin: true, // wetsign's own page evidence; false to rely on the sources alone
+    sources: [{ type: 'turnstile', secretEnv: 'TURNSTILE_SECRET', hostnames: ['portal.example'] }],
+  },
+});
+```
+
+Each source takes `type`, `secretEnv` or `secretFile`, `hostnames`, and optionally `action`, `siteKey` (hCaptcha),
+`maxAge` (default `'2m'`) and `timeout`. Tested only against fakes of each service. A CAPTCHA score says "probably a
+bot", not proof: an agent driving the person's own browser may score as a person. See
+[CAPTCHA scores](https://cb-sigma.github.io/wetsign/integrations/captcha-scores/).
+
 ### Why `wetsign.json()` instead of `express.json()`
 
 wetsign checks the exact bytes of the request, so it needs them, not just the parsed object. `express.json()` reads
@@ -229,6 +250,7 @@ createWetsign({ site, origin, identify, ...options })
 | `maxBody` | 1 MiB | The largest protected request body. |
 | `receipts` | a new key per start | How receipts are signed: `{ issuer, keyFile }`. |
 | `approvers` | none | Other ways to approve: `{ oidc: [...], duo: {...}, byo: [...] }`. |
+| `score` | built-in only | For `when: 'suspected'`: `{ builtin, sources: [...] }`, CAPTCHA services whose verdict counts too. Experimental. |
 | `engineConfig` | none | Anything else, in the [configuration file's format](https://cb-sigma.github.io/wetsign/reference/configuration/) (snake_case). Applied last. |
 | `onAudit` | print to stdout | `(event) => {}`: one record per challenge, approval, refusal and release. |
 | `onLog` | print to stderr | `(line) => {}`: the engine's own log lines. |
@@ -270,8 +292,8 @@ The Express middleware is a thin layer over three methods you can call from anyt
 - `wetsign.check(req, rawBody, route)`: ask about a protected request. The answer is `{ decision: 'release',
   release }` (run `release.body`, the stored bytes; `release.passed` is `true` when nobody was asked) or
   `{ decision: 'deny', response }` (send it with `sendDenial(res, response)`). It never throws: if something goes
-  wrong the answer is a denial. With `when: 'suspected'`, drop the `Wetsign-Evidence` header before your own code
-  reads the headers (the Express guard does this for you).
+  wrong the answer is a denial. With `when: 'suspected'`, drop the `Wetsign-Evidence` and `Wetsign-Captcha` headers
+  before your own code reads the headers (the Express guard does this for you).
 
 ```js
 import http from 'node:http';

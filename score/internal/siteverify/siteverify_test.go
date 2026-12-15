@@ -156,10 +156,15 @@ func TestAnUnreachableOrSlowProviderIsUnavailable(t *testing.T) {
 	if _, why := v.Verify(context.Background(), req("tok")); why != Unavailable {
 		t.Fatalf("closed server: %q", why)
 	}
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
+	stop := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-stop:
+		}
 	}))
 	defer slow.Close()
+	defer close(stop)
 	v2, err := New(Config{Endpoint: slow.URL, Secret: "s", Hostnames: []string{"portal.example"}, Timeout: 50 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)

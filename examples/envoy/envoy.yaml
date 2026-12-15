@@ -33,8 +33,9 @@ static_resources:
               # variants of a gated path (/API/pay, /api/pay/, /api//pay).
               - match: {prefix: /}
                 route: {cluster: app}
-                # The retry token is spent by the time the request is forwarded; the application has no use for it.
-                request_headers_to_remove: [wetsign-approval]
+                # The retry token is spent by the time the request is forwarded, and the page's evidence and
+                # CAPTCHA token (routes with when: suspected) were for wetsign: the application has no use for them.
+                request_headers_to_remove: [wetsign-approval, wetsign-evidence, wetsign-captcha]
           http_filters:
           # A client must not be able to hand the application a receipt of its own. ext_authz replaces this
           # header only when the gate allowed a gated action; on every other request the client's copy would
@@ -65,6 +66,8 @@ static_resources:
                 - {exact: content-type}
                 - {exact: content-encoding}
                 - {exact: wetsign-approval}
+                - {exact: wetsign-evidence}
+                - {exact: wetsign-captcha}
               http_service:
                 server_uri:
                   uri: http://wetsign:9090

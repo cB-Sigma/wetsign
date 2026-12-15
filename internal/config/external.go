@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/cB-Sigma/wetsign/approver/byo"
@@ -15,6 +18,9 @@ import (
 	"github.com/cB-Sigma/wetsign/audit/webhook"
 	"github.com/cB-Sigma/wetsign/gate"
 	"github.com/cB-Sigma/wetsign/httpsig"
+	"github.com/cB-Sigma/wetsign/score/hcaptcha"
+	"github.com/cB-Sigma/wetsign/score/recaptcha"
+	"github.com/cB-Sigma/wetsign/score/turnstile"
 )
 
 // externalApprovers builds the adapters for systems the adopter already runs. The OIDC adapter reads the
@@ -68,6 +74,51 @@ func externalApprovers(ctx context.Context, f *File, hop *httpsig.Key) ([]gate.A
 			return nil, fmt.Errorf("approvers.byo[%d]: %w", i, err)
 		}
 		out = append(out, a)
+	}
+	return out, nil
+}
+
+// scoreHTTPClient is nil (each source makes its own client) except in tests, which point it at a fake.
+var scoreHTTPClient *http.Client
+
+// scoreSources builds the CAPTCHA score sources. None of them is contacted here: a service that is down refuses
+// (scores 100) the requests that need it.
+func scoreSources(f *File) ([]gate.RiskSource, error) {
+	if f.Score == nil {
+		return nil, nil
+	}
+	var out []gate.RiskSource
+	for i, s := range f.Score.Sources {
+		at := fmt.Sprintf("score.sources[%d]", i)
+		var key string
+		if s.SecretFile != "" {
+			k, err := secret(s.SecretFile)
+			if err != nil {
+				return nil, fmt.Errorf("%s.secret_file: %w", at, err)
+			}
+			key = k
+		} else {
+			key = strings.TrimSpace(os.Getenv(s.SecretEnv))
+		}
+		if key == "" {
+			return nil, fmt.Errorf("%s: the secret is empty", at)
+		}
+		var src gate.RiskSource
+		var err error
+		switch s.Type {
+		case "recaptcha":
+			src, err = recaptcha.New(recaptcha.Config{HTTPClient: scoreHTTPClient, Endpoint: s.Endpoint, Secret: key, Hostnames: s.Hostnames, Action: s.Action, MaxAge: dur(s.MaxAge), Timeout: dur(s.Timeout)})
+		case "turnstile":
+			src, err = turnstile.New(turnstile.Config{HTTPClient: scoreHTTPClient, Endpoint: s.Endpoint, Secret: key, Hostnames: s.Hostnames, Action: s.Action, MaxAge: dur(s.MaxAge), Timeout: dur(s.Timeout)})
+		case "hcaptcha":
+			src, err = hcaptcha.New(hcaptcha.Config{HTTPClient: scoreHTTPClient, Endpoint: s.Endpoint, Secret: key, SiteKey: s.SiteKey, Hostnames: s.Hostnames, Action: s.Action, MaxAge: dur(s.MaxAge), Timeout: dur(s.Timeout)})
+		default:
+			err = errors.New("unknown type")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", at, err)
+		}
+		out = append(out, src)
 	}
 	return out, nil
 }

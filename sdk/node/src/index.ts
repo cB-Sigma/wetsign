@@ -23,12 +23,12 @@ export function createWetsign<Req extends IncomingMessage = AnyRequest>(options:
 
 export { Wetsign, keepRawBody } from './express.js';
 export type { AnyRequest, GuardOptions, Middleware, Next, ParserOptions } from './express.js';
-export { WetsignCore, sendDenial } from './core.js';
+export { CAPTCHA_HEADER, EVIDENCE_HEADER, WetsignCore, sendDenial } from './core.js';
 export type { Approved, CheckResult, EngineStatus, Field, Level, Release, Risk, Route, When } from './core.js';
 export { EngineUnavailableError } from './engine.js';
 export type { EngineState } from './engine.js';
 export { WetsignBinaryError, PLATFORMS, platformPackage, resolveBinary } from './binary.js';
 export { BodyError, parseBody, rawBodyOf as readRawBody } from './body.js';
-export type { AuditEvent, Duration, Identity, IdentifyFn, WetsignOptions } from './options.js';
+export type { AuditEvent, Duration, Identity, IdentifyFn, ScoreOptions, ScoreSource, WetsignOptions } from './options.js';
 export { engineConfig } from './options.js';
 export type { Denial } from './problem.js';

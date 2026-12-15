@@ -23,6 +23,37 @@ export interface AuditEvent {
   [key: string]: unknown;
 }
 
+/**
+ * A CAPTCHA service you already run, asked about routes with when: 'suspected'. Experimental: tested against fakes of
+ * each service only. The page sends the service's token in the Wetsign-Captcha header.
+ */
+export interface ScoreSource {
+  type: 'recaptcha' | 'turnstile' | 'hcaptcha';
+  /** The secret key: exactly one of the name of an environment variable that holds it, or a file that does. */
+  secretEnv?: string;
+  secretFile?: string;
+  /** The host names the token may have been solved on, such as ['portal.example']. Required. */
+  hostnames: string[];
+  /** When set, the action the service reports must be this one. */
+  action?: string;
+  /** hCaptcha only: the site key, sent so hCaptcha refuses a token from another site. */
+  siteKey?: string;
+  /** How long ago the challenge may have been solved. Default "2m". */
+  maxAge?: Duration;
+  /** How long to wait for the service. Default "5s". */
+  timeout?: Duration;
+  /** Replaces the service's verification URL (a regional one, or a local fake in tests). https only, except on loopback. */
+  endpoint?: string;
+}
+
+/** What decides whether a request looks automated, on routes with when: 'suspected'. */
+export interface ScoreOptions {
+  /** wetsign's own reading of what the page observed. Default true; with false, at least one source is required. */
+  builtin?: boolean;
+  /** CAPTCHA services; each is asked and the worst score stands. */
+  sources?: ScoreSource[];
+}
+
 export interface WetsignOptions<Req extends IncomingMessage = IncomingMessage> {
   /** Your site's name. It is shown to the person in every approval: "Example portal asks you to...". */
   site: string;
@@ -87,6 +118,8 @@ export interface WetsignOptions<Req extends IncomingMessage = IncomingMessage> {
   /** Audit webhook: { webhook: { url, timeout } }. */
   audit?: Record<string, unknown>;
   hopKeyFile?: string;
+  /** Scores for when: 'suspected': { builtin, sources: [{ type: 'turnstile', secretEnv, hostnames }] }. */
+  score?: ScoreOptions;
   /** Anything else, in the engine's own configuration format (snake_case). Merged last, over everything above. */
   engineConfig?: Record<string, unknown>;
 
@@ -105,7 +138,7 @@ export interface WetsignOptions<Req extends IncomingMessage = IncomingMessage> {
   restartDelay?: number;
 }
 
-const durationKeys = new Set(['cool_down', 'fresh_sign_in', 'challenge_ttl', 'redeem_window', 'timeout']);
+const durationKeys = new Set(['cool_down', 'fresh_sign_in', 'challenge_ttl', 'redeem_window', 'timeout', 'max_age']);
 
 function snake(key: string): string {
   return key.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
@@ -173,6 +206,12 @@ export function engineConfig(o: WetsignOptions<never>): Record<string, unknown> 
   if (o.noCoolDown !== undefined && typeof o.noCoolDown !== 'boolean') {
     throw new TypeError('wetsign: noCoolDown must be true or false');
   }
+  if (o.score !== undefined) {
+    const sources = o.score?.sources ?? [];
+    if (!Array.isArray(sources) || sources.some((x) => !x || !['recaptcha', 'turnstile', 'hcaptcha'].includes(x.type))) {
+      throw new TypeError("wetsign: score.sources[].type must be 'recaptcha', 'turnstile' or 'hcaptcha'");
+    }
+  }
   const builtin: Record<string, unknown> = {
     rp_id: o.rpId ?? new URL(list[0]).hostname,
     rp_name: o.rpName,
@@ -202,6 +241,7 @@ export function engineConfig(o: WetsignOptions<never>): Record<string, unknown> 
     policy: o.policy,
     audit: o.audit,
     hop_key_file: o.hopKeyFile,
+    score: o.score,
   };
   const converted = toEngineKeys(cfg) as Record<string, unknown>;
   // Caps are keyed by approver IDs, which are names, not settings: they are passed unchanged.
