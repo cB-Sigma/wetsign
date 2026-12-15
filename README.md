@@ -91,7 +91,34 @@ Open <http://localhost:8080>. It is a small pretend portal.
 
 ## Add it to your site
 
-There are three ways. Pick the one that matches what you run.
+You choose which parts of your site need an approval. Everything else is left alone.
+
+```mermaid
+flowchart LR
+    B["Browser"] --> W{"wetsign:<br/>is this route<br/>on your list?"}
+    W -- "No<br/>/home, /search, /profile,<br/>everything else" --> A["Your application,<br/>unchanged"]
+    W -- "Yes<br/>POST /filings<br/>DELETE /account" --> P["Ask the person first"]
+    P -- "approved" --> A
+```
+
+"Your list" is a few lines. With the proxy, it is a YAML file:
+
+```yaml
+routes:
+  - match: POST /filings
+    tier: 3                          # approve on the phone
+    summary:
+      verb: "Submit {{.json.form}} for {{.json.period}}"
+  - match: DELETE /account
+    tier: 2                          # touch a security key
+    verified_separation: true
+    summary:
+      verb: Delete account permanently
+```
+
+`verb` is the sentence the person sees. Your application's own code does not change.
+
+There are three ways to put wetsign in place. Pick the one that matches what you run.
 
 | You run | Use | How |
 | --- | --- | --- |
