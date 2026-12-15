@@ -1,5 +1,28 @@
 // A tiny element builder. Text always goes in as text nodes: nothing here ever parses markup.
 
+/**
+ * The base class of the custom elements. On a server (no DOM) it is an empty class, so that importing the package
+ * during server rendering does not throw; the elements are only ever defined where customElements exists.
+ */
+export const BaseElement: typeof HTMLElement =
+  typeof HTMLElement === 'undefined' ? (class {} as unknown as typeof HTMLElement) : HTMLElement;
+
+/** Makes an element invisible on screen while keeping it in the DOM, in layout (1 px, never 0) and, unless it is
+ * aria-hidden, in the accessibility tree. Styles are set through the CSSOM, which a strict style-src allows. */
+export function hideVisually(el: HTMLElement): void {
+  const s = el.style;
+  s.position = 'absolute';
+  s.width = '1px';
+  s.height = '1px';
+  s.margin = '-1px';
+  s.padding = '0';
+  s.border = '0';
+  s.overflow = 'hidden';
+  s.clip = 'rect(0 0 0 0)';
+  s.clipPath = 'inset(50%)';
+  s.whiteSpace = 'nowrap';
+}
+
 type Child = Node | string | null | undefined | false;
 
 export function h<K extends keyof HTMLElementTagNameMap>(

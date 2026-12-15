@@ -1,3 +1,4 @@
+import { BaseElement } from './dom.js';
 import { readProblem } from './api.js';
 import { WetsignError } from './errors.js';
 import { wetsignFetch } from './fetch.js';
@@ -53,7 +54,7 @@ function toJSON(list: [string, string, Element | null][]): string {
  * Sends the form through wetsignFetch. The label is the plain, risk-worded name of the action: it becomes the
  * submit button's accessible name, so that anyone (or anything) reading the page sees what the button does.
  */
-export class WetsignAction extends HTMLElement {
+export class WetsignAction extends BaseElement {
   static observedAttributes = ['label', 'risk'];
 
   #observer: MutationObserver | undefined;

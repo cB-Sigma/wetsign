@@ -1,6 +1,6 @@
 import { GateClient } from './api.js';
 import { utf8ToB64 } from './b64.js';
-import { h, sleep } from './dom.js';
+import { BaseElement, h, sleep } from './dom.js';
 import { WetsignError } from './errors.js';
 import { applyStyles, baseCSS, icon, spinner, type IconName } from './style.js';
 import type { ApprovalView, ApproverView } from './types.js';
@@ -279,7 +279,7 @@ const STATUS_ICON: Record<string, IconName> = { info: 'info', error: 'alert', su
  * The approval dialog. It shows only what the server sent about the action, always as text, and runs the approver
  * the person picks. `run` resolves with the retry token, or rejects with a WetsignError.
  */
-export class WetsignDialog extends HTMLElement {
+export class WetsignDialog extends BaseElement {
   readonly #dialog: HTMLDialogElement;
   readonly #body: HTMLDivElement;
   readonly #site: HTMLSpanElement;

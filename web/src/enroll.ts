@@ -1,6 +1,6 @@
 import { GateClient } from './api.js';
 import { utf8ToB64 } from './b64.js';
-import { h, sleep } from './dom.js';
+import { BaseElement, h, sleep } from './dom.js';
 import { WetsignError } from './errors.js';
 import { applyStyles, baseCSS, icon, spinner, type IconName } from './style.js';
 import { attestationJSON, creationOptions, publicKeyOf, type JSONCreationOptions } from './webauthn.js';
@@ -126,7 +126,7 @@ ol.steps li::before { content: counter(step); flex: none; display: inline-grid; 
  * enrolment endpoints. Adding and removing need a fresh sign-in; a new one has a waiting period before it can
  * approve.
  */
-export class WetsignEnroll extends HTMLElement {
+export class WetsignEnroll extends BaseElement {
   readonly #list: HTMLUListElement;
   readonly #empty: HTMLParagraphElement;
   readonly #msg: HTMLParagraphElement;
