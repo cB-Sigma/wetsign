@@ -1,0 +1,277 @@
+// Package config reads the wetsign server's YAML configuration and builds the gate from it. Every integration
+// is its own section and is off until that section is present; a section that is present but incomplete is an
+// error at start-up, never a half-enabled integration.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/cB-Sigma/wetsign/summary"
+)
+
+// Duration reads "90s", "3m", "24h".
+type Duration time.Duration
+
+func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
+	var s string
+	if err := n.Decode(&s); err != nil {
+		return err
+	}
+	v, err := time.ParseDuration(s)
+	if err != nil {
+		return fmt.Errorf("line %d: %q is not a duration", n.Line, s)
+	}
+	*d = Duration(v)
+	return nil
+}
+
+// File is the configuration file.
+type File struct {
+	// Site names the requester in every approval. Required.
+	Site string `yaml:"site"`
+	// Mode is "proxy" (the gate is the reverse proxy in front of the application) or "authorizer" (Envoy or
+	// Traefik consult the gate). Required.
+	Mode   string `yaml:"mode"`
+	Listen string `yaml:"listen"`
+	// Origins are the origins the site's pages are served from. Required.
+	Origins []string `yaml:"origins"`
+	// Prefix is the public path of the gate's own endpoints. Default "/.wetsign/".
+	Prefix string `yaml:"prefix"`
+
+	Upstream     string `yaml:"upstream"`
+	PreserveHost bool   `yaml:"preserve_host"`
+	Authorizer   *struct {
+		Dialect    string `yaml:"dialect"`
+		PathPrefix string `yaml:"path_prefix"`
+		// Listen is a separate address for the check endpoint, so that only the proxy can reach it. Required.
+		Listen string `yaml:"listen"`
+	} `yaml:"authorizer"`
+
+	Identity Identity `yaml:"identity"`
+	Routes   []Route  `yaml:"routes"`
+
+	ChallengeTTL Duration `yaml:"challenge_ttl"`
+	RedeemWindow Duration `yaml:"redeem_window"`
+	MaxBody      int64    `yaml:"max_body"`
+	MaxPerMinute int      `yaml:"max_per_minute"`
+
+	Approvers Approvers `yaml:"approvers"`
+	// Caps lowers an approver's maximum tier by its ID. It cannot raise one.
+	Caps map[string]int `yaml:"caps"`
+
+	State    *State    `yaml:"state"`
+	Receipts *Receipts `yaml:"receipts"`
+	// HopKeyFile is the Ed25519 key (PKCS#8 PEM) that signs what the gate sends to the application, to a
+	// bring-your-own approver and to audit webhooks. Without it a key is generated at start.
+	HopKeyFile string  `yaml:"hop_key_file"`
+	Audit      *Audit  `yaml:"audit"`
+	Policy     *Policy `yaml:"policy"`
+}
+
+type Identity struct {
+	Header *struct {
+		Subject  string `yaml:"subject"`
+		AuthTime string `yaml:"auth_time"`
+	} `yaml:"header"`
+	Endpoint *struct {
+		URL           string   `yaml:"url"`
+		Forward       []string `yaml:"forward"`
+		SubjectField  string   `yaml:"subject_field"`
+		AuthTimeField string   `yaml:"auth_time_field"`
+		Timeout       Duration `yaml:"timeout"`
+	} `yaml:"endpoint"`
+}
+
+type Route struct {
+	Match              string           `yaml:"match"`
+	Tier               int              `yaml:"tier"`
+	VerifiedSeparation bool             `yaml:"verified_separation"`
+	Summary            summary.Template `yaml:"summary"`
+}
+
+type Approvers struct {
+	Builtin *Builtin `yaml:"builtin"`
+	OIDC    []OIDC   `yaml:"oidc"`
+	Duo     *Duo     `yaml:"duo"`
+	BYO     []BYO    `yaml:"byo"`
+}
+
+type Builtin struct {
+	RPID        string `yaml:"rp_id"`
+	RPName      string `yaml:"rp_name"`
+	PhoneOrigin string `yaml:"phone_origin"`
+	// Passkey and Phone default to on; set false to switch a mode off.
+	Passkey      *bool    `yaml:"passkey"`
+	Phone        *bool    `yaml:"phone"`
+	CoolDown     Duration `yaml:"cool_down"`
+	FreshSignIn  Duration `yaml:"fresh_sign_in"`
+	HardwareKeys *struct {
+		RootsFile               string   `yaml:"roots_file"`
+		AAGUIDs                 []string `yaml:"aaguids"`
+		RequireUserVerification bool     `yaml:"require_user_verification"`
+	} `yaml:"hardware_keys"`
+	RefusePhoneInSignedInBrowser bool `yaml:"refuse_phone_in_signed_in_browser"`
+	// Credentials is where enrolled public keys are kept: "memory" (default, lost on restart), "file" with
+	// credentials_file, or "postgres" (uses state.postgres).
+	Credentials     string `yaml:"credentials"`
+	CredentialsFile string `yaml:"credentials_file"`
+}
+
+type OIDC struct {
+	ID               string   `yaml:"id"`
+	Label            string   `yaml:"label"`
+	Issuer           string   `yaml:"issuer"`
+	ClientID         string   `yaml:"client_id"`
+	ClientSecretFile string   `yaml:"client_secret_file"`
+	Scopes           []string `yaml:"scopes"`
+	ACRValues        []string `yaml:"acr_values"`
+	ACRClaim         string   `yaml:"acr_claim"`
+	AcceptAMR        []string `yaml:"accept_amr"`
+	SubjectClaim     string   `yaml:"subject_claim"`
+	// Pinned is the operator's assertion that acr_values at the identity provider mean a hardware key or a phone
+	// factor. Only with it, and with acr_values, does the adapter reach tier 2, and the receipt says "asserted".
+	Pinned  bool     `yaml:"pinned"`
+	PAR     string   `yaml:"par"`
+	Timeout Duration `yaml:"timeout"`
+}
+
+type Duo struct {
+	ID             string   `yaml:"id"`
+	APIHost        string   `yaml:"api_host"`
+	IntegrationKey string   `yaml:"integration_key"`
+	SecretKeyFile  string   `yaml:"secret_key_file"`
+	Timeout        Duration `yaml:"timeout"`
+}
+
+type BYO struct {
+	ID                       string   `yaml:"id"`
+	Label                    string   `yaml:"label"`
+	URL                      string   `yaml:"url"`
+	Tier                     int      `yaml:"tier"`
+	VerifyKey                string   `yaml:"verify_key"` // base64url Ed25519 public key
+	RequireDifferentApprover bool     `yaml:"require_different_approver"`
+	Timeout                  Duration `yaml:"timeout"`
+}
+
+type State struct {
+	Redis *struct {
+		Address      string `yaml:"address"`
+		Username     string `yaml:"username"`
+		PasswordFile string `yaml:"password_file"`
+		DB           int    `yaml:"db"`
+		TLS          bool   `yaml:"tls"`
+		KeyPrefix    string `yaml:"key_prefix"`
+	} `yaml:"redis"`
+	Postgres *struct {
+		// DSNFile holds the connection string, so that the password is not in this file.
+		DSNFile string `yaml:"dsn_file"`
+		DSN     string `yaml:"dsn"`
+		Prefix  string `yaml:"table_prefix"`
+	} `yaml:"postgres"`
+}
+
+type Receipts struct {
+	Issuer  string `yaml:"issuer"`
+	KeyFile string `yaml:"key_file"`
+	Transit *struct {
+		Address   string   `yaml:"address"`
+		Mount     string   `yaml:"mount"`
+		Key       string   `yaml:"key"`
+		TokenFile string   `yaml:"token_file"`
+		Namespace string   `yaml:"namespace"`
+		Timeout   Duration `yaml:"timeout"`
+	} `yaml:"transit"`
+}
+
+type Audit struct {
+	// Stdout is on unless set to false.
+	Stdout  *bool `yaml:"stdout"`
+	Webhook *struct {
+		URL     string   `yaml:"url"`
+		Timeout Duration `yaml:"timeout"`
+	} `yaml:"webhook"`
+}
+
+type Policy struct {
+	AuthZEN *struct {
+		URL       string   `yaml:"url"`
+		TokenFile string   `yaml:"token_file"`
+		Timeout   Duration `yaml:"timeout"`
+	} `yaml:"authzen"`
+	OPA *struct {
+		URL       string   `yaml:"url"`
+		Path      string   `yaml:"path"`
+		TokenFile string   `yaml:"token_file"`
+		Timeout   Duration `yaml:"timeout"`
+	} `yaml:"opa"`
+}
+
+// Load reads and checks a configuration file. Unknown keys are errors: a misspelt setting must not silently
+// leave an integration off.
+func Load(path string) (*File, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(raw)
+}
+
+// Parse reads a configuration document.
+func Parse(raw []byte) (*File, error) {
+	var f File
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+	if err := dec.Decode(&f); err != nil {
+		return nil, fmt.Errorf("configuration: %w", err)
+	}
+	var errs []error
+	need := func(ok bool, msg string) {
+		if !ok {
+			errs = append(errs, errors.New(msg))
+		}
+	}
+	need(f.Site != "", "site is required: it names the requester in every approval")
+	need(f.Mode == "proxy" || f.Mode == "authorizer", "mode must be proxy or authorizer")
+	need(len(f.Origins) > 0, "origins is required")
+	need((f.Identity.Header != nil) != (f.Identity.Endpoint != nil), "identity needs exactly one of header or endpoint: the gate has no users of its own")
+	if f.Mode == "proxy" {
+		need(f.Upstream != "", "upstream is required in proxy mode")
+		need(f.Authorizer == nil, "authorizer settings do not belong in proxy mode")
+	}
+	if f.Mode == "authorizer" {
+		need(f.Authorizer != nil && f.Authorizer.Listen != "", "authorizer.listen is required in authorizer mode: the check endpoint must be reachable by the proxy only")
+		need(f.Upstream == "", "upstream does not belong in authorizer mode")
+	}
+	for i, r := range f.Routes {
+		need(r.Tier >= 1 && r.Tier <= 3, fmt.Sprintf("routes[%d] (%s): tier must be 1, 2 or 3", i, r.Match))
+	}
+	if b := f.Approvers.Builtin; b != nil {
+		need(b.RPID != "", "approvers.builtin.rp_id is required")
+		need(b.Credentials == "" || b.Credentials == "memory" || b.Credentials == "file" || b.Credentials == "postgres", "approvers.builtin.credentials must be memory, file or postgres")
+		need(b.Credentials != "file" || b.CredentialsFile != "", "approvers.builtin.credentials_file is required with credentials: file")
+		need(b.Credentials != "postgres" || (f.State != nil && f.State.Postgres != nil), "approvers.builtin.credentials: postgres needs state.postgres")
+	}
+	if s := f.State; s != nil {
+		need((s.Redis != nil) != (s.Postgres != nil) || (s.Postgres != nil && f.Approvers.Builtin != nil && f.Approvers.Builtin.Credentials == "postgres"),
+			"state needs one of redis or postgres (postgres may be listed beside redis only to hold the built-in approver's credentials)")
+	}
+	if r := f.Receipts; r != nil {
+		need(r.KeyFile == "" || r.Transit == nil, "receipts takes key_file or transit, not both")
+	}
+	if p := f.Policy; p != nil {
+		need((p.AuthZEN != nil) != (p.OPA != nil), "policy needs exactly one of authzen or opa")
+	}
+	for id, t := range f.Caps {
+		need(t >= 1 && t <= 3, fmt.Sprintf("caps.%s must be 1, 2 or 3", id))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, fmt.Errorf("configuration:\n%w", err)
+	}
+	return &f, nil
+}

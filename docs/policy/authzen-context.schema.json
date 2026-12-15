@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cB-Sigma/wetsign/docs/policy/authzen-context.schema.json",
+  "title": "wetsign AuthZEN context, version 1",
+  "description": "The context.wetsign object of an AuthZEN access evaluation: what wetsign sends (request) and what it accepts back (response). Anything the response schema does not allow is a refusal.",
+  "$defs": {
+    "tier": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "assurance": {
+      "enum": ["verified", "asserted", "none"]
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approver", "kind", "tier", "binding", "separation", "display", "approved_at"],
+      "properties": {
+        "approver": {"type": "string", "description": "The configured approver's ID."},
+        "kind": {"type": "string", "description": "The approver's family: webauthn, webauthn-key, phone, oidc, duo, http."},
+        "tier": {"$ref": "#/$defs/tier", "description": "What the approval proved, after the gate's caps."},
+        "binding": {"$ref": "#/$defs/assurance"},
+        "separation": {"$ref": "#/$defs/assurance"},
+        "display": {"$ref": "#/$defs/assurance"},
+        "approved_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "request": {
+      "description": "context.wetsign in the evaluation request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "phase", "baseline_tier", "baseline_verified_separation"],
+      "properties": {
+        "version": {"const": "1"},
+        "phase": {"enum": ["challenge", "release"]},
+        "baseline_tier": {"$ref": "#/$defs/tier"},
+        "baseline_verified_separation": {"type": "boolean"},
+        "approval": {"$ref": "#/$defs/approval"}
+      },
+      "if": {"properties": {"phase": {"const": "release"}}},
+      "then": {"required": ["approval"]},
+      "else": {"not": {"required": ["approval"]}}
+    },
+    "response": {
+      "description": "context.wetsign in the evaluation response. With decision false in the challenge phase, required_tier or verified_separation true raises the requirement; otherwise false denies. With decision true neither may be present (or verified_separation must be false). In the release phase false always denies.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required_tier": {"$ref": "#/$defs/tier"},
+        "verified_separation": {"type": "boolean"},
+        "reason": {"type": "string"}
+      }
+    }
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/request"},
+    {"$ref": "#/$defs/response"}
+  ]
+}
