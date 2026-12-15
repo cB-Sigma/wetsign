@@ -287,6 +287,11 @@ Rules a conforming gate MUST enforce:
 | `phone` | `{"url", "qr_svg", "expires_at"}` | The page shows the QR code and polls `GET`. The phone opens the URL, fetches the stored action from the gate, shows it, and is its own WebAuthn client. |
 | `oidc` | `{"url"}` | The page opens the URL and polls `GET`. |
 | `duo`, `http` | optionally `{"message", "code"}` | The page shows them and polls `GET`. |
+| `otp` | `{"message", "input": "code", "digits", "ref"}` | The page collects the code and posts `{"code": "..."}` to `complete`. |
+| `upi` | `{"message", "qr_svg", "reference"}` | The page shows the QR code and polls `GET`. |
+
+A page that meets a `client` with `"input": "code"` collects a code; one with `qr_svg` shows it as an image and
+polls. A page MUST NOT insert `qr_svg` or any other server text as markup.
 
 The reference implementation's built-in approver, and what it claims:
 
