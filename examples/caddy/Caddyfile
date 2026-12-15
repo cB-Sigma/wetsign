@@ -1,0 +1,17 @@
+# Experimental: configuration not exercised by a test.
+#
+# wetsign in-path behind Caddy: Caddy sends the site's traffic to `wetsign proxy`, which gates the configured routes
+# and forwards everything else, and every approved action, to the application. The application must be reachable
+# only through wetsign.
+portal.example {
+	# No larger than wetsign's max_body (1 MiB by default).
+	request_body {
+		max_size 1MB
+	}
+
+	# Everything goes through wetsign, not only the gated paths, so that wetsign sees and refuses variants of a gated
+	# path (/API/pay, /api/pay/) that a narrower matcher would send around it.
+	# Caddy passes the original Host on by default; wetsign binds it into the action and checks the page's Origin
+	# against it. Do not rewrite it.
+	reverse_proxy wetsign:8080
+}
