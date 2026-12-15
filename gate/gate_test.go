@@ -134,7 +134,7 @@ func newHarness(t *testing.T, mut func(*Config), approvers ...Approver) *harness
 				t.Error("handler ran without a release in its context")
 			}
 			w.WriteHeader(http.StatusOK)
-			io.WriteString(w, "done")
+			_, _ = io.WriteString(w, "done")
 		}))
 	}
 	mux.Handle("POST /pay", route(Requirement{Tier: TierFriction}))

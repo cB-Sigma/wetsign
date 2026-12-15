@@ -127,18 +127,18 @@ func startPostgres(t *testing.T) (*pgxpool.Pool, func()) {
 		t.Skipf("cannot start Postgres: %v", err)
 	}
 	done := make(chan struct{})
-	go func() { srv.Wait(); close(done) }()
+	go func() { _ = srv.Wait(); close(done) }()
 	stop := func() {
 		select {
 		case <-done:
 			return
 		default:
 		}
-		srv.Process.Signal(syscall.SIGINT) // fast shutdown
+		_ = srv.Process.Signal(syscall.SIGINT) // fast shutdown; best effort, Kill follows
 		select {
 		case <-done:
 		case <-time.After(15 * time.Second):
-			srv.Process.Kill()
+			_ = srv.Process.Kill()
 			<-done
 		}
 	}

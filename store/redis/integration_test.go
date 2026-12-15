@@ -81,14 +81,14 @@ func startRedisServer(t *testing.T) (string, func()) {
 		t.Skipf("cannot start redis-server: %v", err)
 	}
 	done := make(chan struct{})
-	go func() { cmd.Wait(); close(done) }()
+	go func() { _ = cmd.Wait(); close(done) }()
 	stop := func() {
 		select {
 		case <-done:
 			return
 		default:
 		}
-		cmd.Process.Kill()
+		_ = cmd.Process.Kill()
 		<-done
 	}
 	t.Cleanup(stop)

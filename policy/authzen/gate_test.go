@@ -77,7 +77,7 @@ func newSite(t *testing.T, policy gate.Policy) *site {
 		s.mu.Lock()
 		s.ran++
 		s.mu.Unlock()
-		io.WriteString(w, "done")
+		_, _ = io.WriteString(w, "done")
 	})))
 	s.srv = mux
 	return s

@@ -44,7 +44,7 @@ func startDev(t *testing.T, image string) string {
 		t.Skipf("cannot start %s: %v: %s", image, err, strings.TrimSpace(string(out)))
 	}
 	id := strings.TrimSpace(string(out))
-	t.Cleanup(func() { exec.Command("docker", "rm", "-f", id).Run() })
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", id).Run() })
 	pout, err := exec.Command("docker", "port", id, "8200/tcp").Output()
 	if err != nil {
 		t.Fatalf("docker port: %v", err)
@@ -60,7 +60,7 @@ func startDev(t *testing.T, image string) string {
 		}
 		resp, err := http.Get(addr + "/v1/sys/health")
 		if err == nil {
-			json.NewDecoder(resp.Body).Decode(&health)
+			_ = json.NewDecoder(resp.Body).Decode(&health) // checked through the fields below
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK && health.Initialized && !health.Sealed {
 				t.Logf("%s: version %s at %s", image, health.Version, addr)
@@ -97,7 +97,7 @@ func admin(t *testing.T, addr, method, path string, body any) {
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		var e bytes.Buffer
-		e.ReadFrom(resp.Body)
+		_, _ = e.ReadFrom(resp.Body)
 		t.Fatalf("%s %s: %d %s", method, path, resp.StatusCode, e.String())
 	}
 }

@@ -43,7 +43,7 @@ func (d *dataAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status = 200
 	}
 	w.WriteHeader(status)
-	io.WriteString(w, body)
+	_, _ = io.WriteString(w, body)
 }
 
 func (d *dataAPI) set(status int, body string) {
@@ -228,15 +228,23 @@ func TestRequestShape(t *testing.T) {
 
 func TestDefaultPathAndTokenFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "tok")
-	os.WriteFile(file, []byte("abc\n"), 0o600)
+	if err := os.WriteFile(file, []byte("abc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	d, p := newOPA(t, opa.Config{TokenFile: file})
 	d.set(200, `{"result": {"allow": true}}`)
-	p.Evaluate(context.Background(), input(nil))
+	if _, err := p.Evaluate(context.Background(), input(nil)); err != nil {
+		t.Fatal(err)
+	}
 	if _, line, hdr := d.last(); line != "POST /v1/data/wetsign/decision?provenance=false" || hdr.Get("Authorization") != "Bearer abc" {
 		t.Fatalf("%s %v", line, hdr)
 	}
-	os.WriteFile(file, []byte("def"), 0o600)
-	p.Evaluate(context.Background(), input(nil))
+	if err := os.WriteFile(file, []byte("def"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Evaluate(context.Background(), input(nil)); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, hdr := d.last(); hdr.Get("Authorization") != "Bearer def" {
 		t.Fatal(hdr.Get("Authorization"))
 	}

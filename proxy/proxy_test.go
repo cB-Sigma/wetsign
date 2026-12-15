@@ -53,7 +53,7 @@ func (u *upstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		u.verified++
 	}
 	w.Header().Set("X-App", "yes")
-	io.WriteString(w, "app:"+r.URL.Path)
+	_, _ = io.WriteString(w, "app:"+r.URL.Path)
 }
 
 func setup(t *testing.T) (*Proxy, *upstream, *httptest.Server) {
@@ -123,8 +123,12 @@ func TestClientsCannotForgeTheGatesHeaders(t *testing.T) {
 	p, up, srv := setup(t)
 	// Around the gate, straight at the application: it refuses.
 	res, err := http.Post(srv.URL+"/api/pay", form, strings.NewReader("amount=1&payee=x"))
-	if err != nil || res.StatusCode != http.StatusForbidden || up.rejected != 1 {
-		t.Fatalf("direct to origin: %v %d", err, res.StatusCode)
+	if err != nil {
+		t.Fatalf("direct to origin: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusForbidden || up.rejected != 1 {
+		t.Fatalf("direct to origin: %d", res.StatusCode)
 	}
 	// Through the gate on an ungated path, with forged headers: they are stripped.
 	seen := ""

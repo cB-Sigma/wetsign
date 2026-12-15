@@ -84,7 +84,7 @@ func newWorld(t *testing.T, mut func(*Config)) *world {
 		w.mu.Lock()
 		w.ran++
 		w.mu.Unlock()
-		io.WriteString(rw, "ok")
+		_, _ = io.WriteString(rw, "ok")
 	})
 	mux.Handle("POST /t1", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierFriction}, Summarize: sum})(h))
 	mux.Handle("POST /t2", g.Guard(gate.Route{Require: gate.Requirement{Tier: gate.TierPresence, VerifiedSeparation: true}, Summarize: sum})(h))

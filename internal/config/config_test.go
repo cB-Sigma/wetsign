@@ -18,10 +18,10 @@ func TestTheExampleConfigurationBuilds(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			io.WriteString(w, `{"sub":"alice","auth_time":1797346800}`)
+			_, _ = io.WriteString(w, `{"sub":"alice","auth_time":1797346800}`)
 			return
 		}
-		io.WriteString(w, "app")
+		_, _ = io.WriteString(w, "app")
 	}))
 	defer app.Close()
 	raw, err := os.ReadFile("../../examples/config/proxy.yaml")
