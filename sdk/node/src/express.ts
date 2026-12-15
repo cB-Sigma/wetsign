@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { parse as parseQuery } from 'node:querystring';
 import { BodyError, bytes, hasBody, isJson, isUrlencoded, parseBody, rawBodyOf, readStream, type BodyCarrier } from './body.js';
-import { sendDenial, targetOf, validateRoute, WetsignCore, type Approved, type Field, type Level, type Release, type Risk } from './core.js';
+import { EVIDENCE_HEADER, sendDenial, targetOf, validateRoute, WetsignCore, type Approved, type Field, type Level, type Release, type Risk, type When } from './core.js';
 import { problem } from './problem.js';
 
 declare global {
@@ -9,7 +9,7 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      /** Present on a request wetsign released: the signed receipt of the approval. */
+      /** Present on a request wetsign released: whether nobody was asked (passed), the score, and the receipt of an approval. */
       wetsign?: Approved;
       /** The exact bytes of the body, kept by wetsign.json(), wetsign.urlencoded() or keepRawBody. */
       rawBody?: Buffer;
@@ -30,7 +30,7 @@ export interface GuardOptions<Req> {
   tier: Level;
   /** With level 2: only an attested hardware security key will do. */
   verifiedSeparation?: boolean;
-  /** The sentence the person approves, such as req => `Submit ${req.body.form} for ${req.body.period}`. */
+  /** The sentence the person approves, such as req => `Delete project ${req.params.id} permanently`. */
   message: Dynamic<Req, string>;
   /** The kind of action: payment, delete, sign, submit, change or other. */
   risk?: Dynamic<Req, Risk>;
@@ -38,6 +38,14 @@ export interface GuardOptions<Req> {
   fields?: Dynamic<Req, Field[] | Record<string, string>>;
   /** Request headers your handler reads to decide what to do; they cannot change between approval and retry. */
   bindHeaders?: string[];
+  /**
+   * When the person is asked. 'always' (the default): every time. 'suspected': only when the request looks
+   * automated, judged on the server from what the page observed. The page's observations can be forged, so keep
+   * 'always' where a miss is not acceptable.
+   */
+  when?: When;
+  /** With when: 'suspected': the score, from 1 to 100, at or above which the person is asked. Default 50. */
+  threshold?: number;
 }
 
 export interface ParserOptions {
@@ -70,6 +78,16 @@ const OVERRIDES = new Set([
   'x-forwarded-method',
 ]);
 
+/** Removes a header from every view Node gives of the request: headers, headersDistinct and rawHeaders. */
+function dropHeader(req: IncomingMessage, name: string): void {
+  Reflect.deleteProperty(req.headers, name);
+  Reflect.deleteProperty(req.headersDistinct, name);
+  const raw = req.rawHeaders;
+  for (let i = raw.length - 2; i >= 0; i -= 2) {
+    if (raw[i].toLowerCase() === name) raw.splice(i, 2);
+  }
+}
+
 function setOrDelete(h: IncomingMessage['headers'], name: string, value: string): void {
   const k = name.toLowerCase();
   if (value === '') Reflect.deleteProperty(h, k);
@@ -97,13 +115,16 @@ function applyRelease(req: AnyRequest, rel: Release, limit: number): void {
   for (const name of Object.keys(h)) {
     if (name.includes('_') || OVERRIDES.has(name)) Reflect.deleteProperty(h, name);
   }
-  delete h['wetsign-approval'];
+  // The approval token and the page's observations were for wetsign; a receipt is set below only when there is one.
+  dropHeader(req, 'wetsign-approval');
+  dropHeader(req, EVIDENCE_HEADER);
+  dropHeader(req, 'wetsign-receipt');
   for (const f of rel.headers) setOrDelete(h, f.label, f.value);
   setOrDelete(h, 'content-type', rel.contentType);
   setOrDelete(h, 'content-encoding', rel.contentEncoding);
   delete h['transfer-encoding'];
   h['content-length'] = String(rel.body.length);
-  h['wetsign-receipt'] = rel.receipt;
+  if (!rel.passed) h['wetsign-receipt'] = rel.receipt;
   req.rawBody = rel.body;
   req._body = true;
   try {
@@ -111,7 +132,9 @@ function applyRelease(req: AnyRequest, rel: Release, limit: number): void {
   } catch {
     req.body = rel.body;
   }
-  req.wetsign = { receipt: rel.receipt, receiptId: rel.receiptId };
+  req.wetsign = rel.passed
+    ? { passed: true, score: rel.score, reasons: rel.reasons }
+    : { passed: false, score: rel.score, reasons: rel.reasons, receipt: rel.receipt, receiptId: rel.receiptId };
 }
 
 /** The Express adapter. */
@@ -139,7 +162,13 @@ export class Wetsign<Req extends IncomingMessage = AnyRequest> extends WetsignCo
    * approved request. Until then the browser gets the approval challenge (401), which @cb-sigma/wetsign shows.
    */
   guard(options: GuardOptions<Req>): Middleware<Req> {
-    validateRoute({ tier: options?.tier, risk: typeof options?.risk === 'string' ? options.risk : undefined, bindHeaders: options?.bindHeaders });
+    validateRoute({
+      tier: options?.tier,
+      risk: typeof options?.risk === 'string' ? options.risk : undefined,
+      bindHeaders: options?.bindHeaders,
+      when: options?.when,
+      threshold: options?.threshold,
+    });
     if (options.message === undefined || (typeof options.message !== 'string' && typeof options.message !== 'function')) {
       throw new TypeError('wetsign: guard() needs a message: the sentence the person approves');
     }
@@ -178,6 +207,8 @@ export class Wetsign<Req extends IncomingMessage = AnyRequest> extends WetsignCo
           risk,
           fields,
           bindHeaders: options.bindHeaders,
+          when: options.when,
+          threshold: options.threshold,
         });
         if (result.decision === 'deny') {
           sendDenial(res, result.response);

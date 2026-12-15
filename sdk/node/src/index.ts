@@ -14,7 +14,7 @@ import type { WetsignOptions } from './options.js';
  * });
  * app.use(wetsign.handler());
  * app.use(wetsign.json());
- * app.post('/api/filing', wetsign.guard({ tier: 1, message: (req) => `Submit ${req.body.form}` }), submitFiling);
+ * app.delete('/api/projects/:id', wetsign.guard({ tier: 1, risk: 'delete', message: (req) => `Delete project ${req.params.id} permanently` }), deleteProject);
  * ```
  */
 export function createWetsign<Req extends IncomingMessage = AnyRequest>(options: WetsignOptions<Req>): Wetsign<Req> {
@@ -24,7 +24,7 @@ export function createWetsign<Req extends IncomingMessage = AnyRequest>(options:
 export { Wetsign, keepRawBody } from './express.js';
 export type { AnyRequest, GuardOptions, Middleware, Next, ParserOptions } from './express.js';
 export { WetsignCore, sendDenial } from './core.js';
-export type { Approved, CheckResult, EngineStatus, Field, Level, Release, Risk, Route } from './core.js';
+export type { Approved, CheckResult, EngineStatus, Field, Level, Release, Risk, Route, When } from './core.js';
 export { EngineUnavailableError } from './engine.js';
 export type { EngineState } from './engine.js';
 export { WetsignBinaryError, PLATFORMS, platformPackage, resolveBinary } from './binary.js';

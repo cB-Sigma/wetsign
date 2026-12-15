@@ -40,6 +40,35 @@ describe('configuration', () => {
     });
   });
 
+  it('passes noCoolDown as no_cool_down, and warns once when it is set in production', () => {
+    const o = { site: 'A', origin: 'https://a.example', identify: () => null };
+    expect((engineConfig({ ...o, noCoolDown: true }).approvers as { builtin: Record<string, unknown> }).builtin.no_cool_down).toBe(true);
+    expect((engineConfig(o).approvers as { builtin: Record<string, unknown> }).builtin).not.toHaveProperty('no_cool_down');
+    // @ts-expect-error noCoolDown is a boolean
+    expect(() => engineConfig({ ...o, noCoolDown: 'yes' })).toThrow(/noCoolDown must be true or false/);
+
+    const env = process.env.NODE_ENV;
+    const write = process.stderr.write;
+    const lines: string[] = [];
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      lines.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      process.env.NODE_ENV = 'development';
+      createWetsign({ ...o, noCoolDown: true });
+      expect(lines.filter((l) => l.includes('noCoolDown'))).toHaveLength(0);
+      process.env.NODE_ENV = 'production';
+      createWetsign({ ...o, noCoolDown: true });
+      createWetsign({ ...o, noCoolDown: true });
+      expect(lines.filter((l) => l.includes('noCoolDown'))).toHaveLength(1);
+    } finally {
+      process.stderr.write = write;
+      process.env.NODE_ENV = env;
+      if (env === undefined) delete process.env.NODE_ENV;
+    }
+  });
+
   it('refuses a missing site, origin or identify at once', () => {
     expect(() => createWetsign({ site: '', origin: 'https://a.example', identify: () => null })).toThrow(/site is required/);
     expect(() => createWetsign({ site: 'A', origin: 'https://a.example/path', identify: () => null })).toThrow(/scheme and host only/);

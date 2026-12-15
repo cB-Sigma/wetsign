@@ -47,6 +47,11 @@ export interface WetsignOptions<Req extends IncomingMessage = IncomingMessage> {
   phone?: boolean;
   /** How long a newly added passkey, key or phone waits before it can approve. Default "24h". */
   coolDown?: Duration;
+  /**
+   * For demos and local trials only: a newly added passkey, key or phone can approve at once (no coolDown). With it,
+   * anyone riding a signed-in session can add a passkey and approve with it straight away. Overrides coolDown.
+   */
+  noCoolDown?: boolean;
   /** How recent the sign-in must be to add or remove a passkey, key or phone. Default "5m". */
   freshSignIn?: Duration;
   /** Turns security keys on: the makers' root certificates and the key models you accept. */
@@ -165,6 +170,9 @@ export function engineConfig(o: WetsignOptions<never>): Record<string, unknown> 
     throw new TypeError('wetsign: site is required: it names your site in every approval');
   }
   const list = origins(o.origin);
+  if (o.noCoolDown !== undefined && typeof o.noCoolDown !== 'boolean') {
+    throw new TypeError('wetsign: noCoolDown must be true or false');
+  }
   const builtin: Record<string, unknown> = {
     rp_id: o.rpId ?? new URL(list[0]).hostname,
     rp_name: o.rpName,
@@ -172,6 +180,7 @@ export function engineConfig(o: WetsignOptions<never>): Record<string, unknown> 
     passkey: o.passkey,
     phone: o.phone,
     cool_down: o.coolDown,
+    no_cool_down: o.noCoolDown === true ? true : undefined,
     fresh_sign_in: o.freshSignIn,
     hardware_keys: o.hardwareKeys,
     refuse_phone_in_signed_in_browser: o.refusePhoneInSignedInBrowser,

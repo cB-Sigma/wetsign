@@ -20,7 +20,7 @@ describe.skipIf(!HAVE_BIN)('node:http', () => {
       origin: app.origin,
       identify: identifyByHeader,
       binary: BIN,
-      coolDown: '1ms',
+      noCoolDown: true,
       onAudit: () => undefined,
       onLog: () => undefined,
     });

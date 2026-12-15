@@ -1,7 +1,7 @@
 # @cb-sigma/wetsign-node
 
-Some requests to your app should only go through when a person really meant them: submitting a filing, deleting
-an account, changing who gets paid. This package holds such a request until the signed-in person approves it with
+Some requests to your app should only go through when a person really meant them: deleting a project for good,
+adding an admin, changing who gets paid. This package holds such a request until the signed-in person approves it with
 a passkey, a security key or their phone, and then runs exactly the request they approved, once.
 
 It is the Node side of [wetsign](https://github.com/cB-Sigma/wetsign). It works with Express 4 and 5, and has no
@@ -43,10 +43,18 @@ app.post('/login', (req, res) => {
   res.redirect('/');
 });
 
+// The sentence the person approves comes from the URL...
+app.delete(
+  '/api/projects/:id',
+  wetsign.guard({ tier: 1, risk: 'delete', message: (req) => `Delete project ${req.params.id} permanently` }),
+  (req, res) => res.json({ deleted: req.params.id, receipt: req.wetsign.receiptId }),
+);
+
+// ...or from the JSON body, parsed by wetsign.json() above.
 app.post(
-  '/api/filing',
-  wetsign.guard({ tier: 1, risk: 'submit', message: (req) => `Submit ${req.body.form} for ${req.body.period}` }),
-  (req, res) => res.json({ filed: req.body.form, receipt: req.wetsign.receiptId }),
+  '/api/admins',
+  wetsign.guard({ tier: 1, risk: 'change', message: (req) => `Add ${req.body.email} as an admin` }),
+  (req, res) => res.json({ added: req.body.email, receipt: req.wetsign.receiptId }),
 );
 
 app.use(express.static('public')); // your pages
@@ -60,10 +68,12 @@ an approval, it shows the person what they are approving, lets them approve, and
 ```js
 import { wetsignFetch } from '@cb-sigma/wetsign';
 
-const res = await wetsignFetch('/api/filing', {
+await wetsignFetch('/api/projects/p-7', { method: 'DELETE' });
+
+await wetsignFetch('/api/admins', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ form: 'GSTR-3B', period: 'November 2026' }),
+  body: JSON.stringify({ email: 'dev@example.com' }),
 });
 ```
 
@@ -72,8 +82,8 @@ Without a bundler, add `<script src="/.wetsign/wetsign.js"></script>` (served by
 [`@cb-sigma/wetsign-react`](https://www.npmjs.com/package/@cb-sigma/wetsign-react): `useWetsign()` gives you the same
 `fetch`, plus a button and the set-up screen as components.
 
-That is all. The person approving sees **"Example portal: Submit GSTR-3B for November 2026"**, and your handler runs
-only after they approve, with the body they approved.
+That is all. The person approving sees **"Example portal: Delete project p-7 permanently"**, and your handler runs
+only after they approve, with the request they approved.
 
 ## How people set up their passkey or phone
 
@@ -94,7 +104,8 @@ session would try:
 - **Adding or removing needs a fresh sign-in**: `authTime` from `identify` must be less than 5 minutes old.
   Otherwise the element shows "sign in again" with a link to `sign-in-url`.
 - **A new passkey, key or phone must wait before it can approve anything**: 24 hours by default (`coolDown`). For
-  trying things out locally, set `coolDown: '1m'`.
+  a demo or a local trial, set `noCoolDown: true`. Never in production: it lets a hijacked session add a passkey and
+  approve with it at once (wetsign warns on standard error when `NODE_ENV` is `production`).
 
 ## Protecting a route
 
@@ -115,6 +126,8 @@ app.post('/api/pay', wetsign.guard({
 | `fields` | Extra lines shown under the sentence: `{ Label: 'value' }` or `[{ label, value }]`, or a function of `req`. |
 | `bindHeaders` | Headers your handler reads to decide what to do (an account ID header, say). They may not change between the approval and the retry. |
 | `verifiedSeparation` | With level 2: only a security key the server has checked is a genuine hardware key will do. |
+| `when` | `'always'` (the default): ask every time. `'suspected'`: ask only when the request looks automated. See below. |
+| `threshold` | With `when: 'suspected'`: the score (1 to 100) at or above which the person is asked. Default 50. |
 
 What happens:
 
@@ -123,11 +136,55 @@ What happens:
 2. The person approves. `wetsignFetch` sends the same request again, with a one-time token.
 3. Your handler runs, once. It sees the **stored** request (the one the person approved): `req.body` is parsed from
    the stored bytes, `req.rawBody` holds them, and `req.wetsign` holds the signed receipt (`receipt`, `receiptId`)
-   saying who approved what, when and how.
+   saying who approved what, when and how, with `passed: false`.
 
 If the request changed in any way (body, path, query, content type, a bound header), or the token was already used,
 or it comes from someone else, it is refused with `403` and your handler does not run. Signed-out requests are
 refused with `403` too.
+
+## Ask only when it looks automated
+
+Asking every time is the safe default, and the right one for anything you could not undo. For everyday actions you
+can ask only when the request looks like it comes from a program (a script, or an AI agent driving the browser)
+rather than a person. Most real people then never see a prompt.
+
+```js
+app.post(
+  '/api/admins',
+  wetsign.guard({ tier: 1, risk: 'change', when: 'suspected', message: (req) => `Add ${req.body.email} as an admin` }),
+  (req, res) => {
+    // passed: true = nobody was asked; false = a person approved, and req.wetsign.receipt says so.
+    res.json({ added: req.body.email, asked: !req.wetsign.passed });
+  },
+);
+```
+
+What the page does: send the request with `wetsignFetch` (or the `fetch` from `useWetsign()` in the React package),
+and put the form or buttons the action starts from inside the `<wetsign-guard>` element. The page notes how it is
+used (pointer moves, key presses, signs of browser automation), gets a one-time page token from
+`/.wetsign/evidence/token`, and sends what it saw with the request, in the `Wetsign-Evidence` header. You write none
+of this; the browser packages do it.
+
+What the server does: it scores what the page saw, from 0 (nothing unusual) to 100 (automated). One sign of browser
+automation, or two weaker signs together (a click with no pointer movement, text typed with no key presses...), or no
+interaction at all, or a request sent less than a second after the page got its token, reaches the default
+threshold of 50, and the person is asked as usual. Missing evidence, a token already used, or another person's
+token counts as 100. Below the threshold your handler runs at once, with:
+
+| `req.wetsign` | What it is |
+| --- | --- |
+| `passed` | `true`: nobody was asked, and there is no receipt. `false`: a person approved. |
+| `score` | The server's score, 0 to 100. |
+| `reasons` | Why, such as `['webdriver']` or `['too_fast', 'no_interaction']`. |
+| `receipt`, `receiptId` | Only when `passed` is `false`. |
+
+Every request let through this way is recorded (audit event `wetsign.passed`, with its score). The
+`Wetsign-Evidence` header is removed before your handler runs.
+
+> **Honestly:** this is a filter against ordinary agents and scripts, not a guarantee. What the page reports can be
+> forged by anything that runs its own code in the page or calls your API directly, and a careful agent can imitate
+> a person. Keep the default `when: 'always'` for any action where a miss is not acceptable, such as payments,
+> deletes and changes to who can sign in.
 
 ### Why `wetsign.json()` instead of `express.json()`
 
@@ -157,6 +214,7 @@ createWetsign({ site, origin, identify, ...options })
 | `origin` | required | Where your pages are served from, such as `https://portal.example`. A list is allowed; the first one is the main one. |
 | `identify` | required | `(req) => ({ subject, authTime }) \| null`, sync or async. `subject` is your user ID. `authTime` (a `Date` or seconds) is when they last signed in; it is only needed for adding or removing a passkey. |
 | `coolDown` | `'24h'` | How long a newly added passkey, key or phone waits before it can approve. |
+| `noCoolDown` | `false` | No wait at all. For demos and local trials only; wetsign warns when it is set and `NODE_ENV` is `production`. |
 | `freshSignIn` | `'5m'` | How recent the sign-in must be to add or remove one. |
 | `credentialsFile` | none (memory) | A file to keep people's passkeys in, so they survive a restart. |
 | `credentials` | `'memory'` | Or `'file'` (with `credentialsFile`) or `'postgres'` (with `state.postgres`). |
@@ -210,8 +268,10 @@ The Express middleware is a thin layer over three methods you can call from anyt
 - `wetsign.owns(req)`: is this request for the approval endpoints?
 - `wetsign.forward(req, res)`: serve an approval endpoint request.
 - `wetsign.check(req, rawBody, route)`: ask about a protected request. The answer is `{ decision: 'release',
-  release }` (run `release.body`, the stored bytes) or `{ decision: 'deny', response }` (send it with
-  `sendDenial(res, response)`). It never throws: if something goes wrong the answer is a denial.
+  release }` (run `release.body`, the stored bytes; `release.passed` is `true` when nobody was asked) or
+  `{ decision: 'deny', response }` (send it with `sendDenial(res, response)`). It never throws: if something goes
+  wrong the answer is a denial. With `when: 'suspected'`, drop the `Wetsign-Evidence` header before your own code
+  reads the headers (the Express guard does this for you).
 
 ```js
 import http from 'node:http';
@@ -221,13 +281,13 @@ const wetsign = createWetsign({ site: 'Example portal', origin: 'http://localhos
 
 http.createServer(async (req, res) => {
   if (wetsign.owns(req)) return wetsign.forward(req, res);
-  if (req.method === 'POST' && req.url === '/api/filing') {
+  if (req.method === 'POST' && req.url === '/api/admins') {
     const body = await readRawBody(req, wetsign.maxBody);
-    const filing = JSON.parse(body.toString() || '{}');
-    const result = await wetsign.check(req, body, { tier: 1, risk: 'submit', message: `Submit ${filing.form}` });
+    const asked = JSON.parse(body.toString() || '{}');
+    const result = await wetsign.check(req, body, { tier: 1, risk: 'change', message: `Add ${asked.email} as an admin` });
     if (result.decision === 'deny') return sendDenial(res, result.response);
     const approved = JSON.parse(result.release.body.toString()); // the stored request, not the retry
-    res.end(`filed ${approved.form}`);
+    res.end(`added ${approved.email}`);
   }
 }).listen(3000);
 ```

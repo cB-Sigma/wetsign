@@ -46,7 +46,7 @@ export async function startApp<Req extends IncomingMessage>(
     origin,
     identify: identifyByHeader as WetsignOptions<Req>['identify'],
     binary: BIN,
-    coolDown: '1ms',
+    noCoolDown: true,
     onAudit: (e) => audits.push(e),
     onLog: (l) => logs.push(l),
     ...options,
