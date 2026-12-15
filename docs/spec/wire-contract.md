@@ -453,6 +453,172 @@ RFC 9470 (step-up authentication challenge), RFC 9421 (HTTP message signatures),
 RFC 9457 (problem details), RFC 7515 (JWS), RFC 8037 (EdDSA in JOSE), W3C Web Authentication Level 3,
 Regulation (EU) 2018/389 Article 5 (dynamic linking).
 
+## 14. Extension: asking only when a request looks automated
+
+!!! note "Optional extension, added 15 December 2026, after the publication of version 1"
+    This section was added after version 1 was published. It is **optional**. Sections 1 to 13 are unchanged, and
+    a gate that does not implement this section still conforms to version 1. Where this section allows something
+    that sections 3 and 5 forbid, it does so only for routes that opt in, and it says so below.
+
+A route MAY be set to ask a person only when the request looks automated. Such a route lets some requests through
+without any approval. That is a weaker guarantee than sections 3 to 5 give, chosen per route by the site.
+
+### 14.1 The route setting
+
+| Setting | Values | Meaning |
+|---|---|---|
+| `when` | `always` (default) or `suspected` | `always`: every request is challenged, as in section 5. `suspected`: a request is challenged only when its score (14.4) is at or above `threshold`. |
+| `threshold` | an integer from 1 to 100; default 50 | The score at or above which a `suspected` route challenges. |
+
+A gate MUST treat any other value of `when`, or a `threshold` outside 0 to 100, as a misconfigured route and refuse
+its requests (`misconfigured`); a misspelt setting MUST NOT weaken `always`. A `threshold` of 0 means the default.
+
+On a `suspected` route, a request without `Wetsign-Approval` is scored. At or above the threshold it is challenged
+exactly as in section 5.1. Below it, the gate passes the request on without an approval (14.5). This is the one
+exception to the first duty of section 3 and to section 5.1, and it applies only to `suspected` routes. A request
+that carries `Wetsign-Approval` is a retry, is handled exactly as in section 5.3, and is not scored.
+
+### 14.2 The page token
+
+```http
+POST {prefix}evidence/token
+Origin: https://portal.example
+Cookie: <the session>
+```
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+Cache-Control: no-store
+
+{"token": "base64url(24 random bytes)"}
+```
+
+- The request needs no body. It MUST carry an `Origin` header naming an origin of the site, and MUST NOT carry
+  `Sec-Fetch-Site: cross-site`; otherwise the gate refuses it with `403 bad_origin`.
+- It MUST come from a signed-in subject; otherwise `403 no_identity`.
+- The gate MAY rate-limit it per subject (`429 rate_limited`). The reference implementation allows ten times the
+  per-subject challenge limit per minute (200 by default), per replica.
+- A store failure is `503 unavailable`.
+- Refusals are problem responses as in section 5.4.
+
+The token SHOULD carry at least 192 bits from a cryptographically secure random source (the reference
+implementation uses 24 bytes), encoded base64url without padding.
+The gate stores it, keyed by its hash, with the subject it was issued to and the time of issue. It lives 30
+minutes.
+
+**Who may spend it.** A token is spent by exactly one request, and only by a request from the subject it was issued
+to. The gate MUST check the subject before it consumes the token, so that one subject cannot use up another's
+token, and MUST then consume it atomically, so that of any number of concurrent requests at most one is scored
+with it.
+
+### 14.3 The `Wetsign-Evidence` header
+
+The page sends what it observed on the request it protects:
+
+```http
+Wetsign-Evidence: base64url(UTF-8 JSON)
+```
+
+```json
+{
+  "v": 1,
+  "token": "the page token of 14.2",
+  "signals": { "click_without_pointer": true },
+  "counts": { "pointer_moves": 31, "key_downs": 0, "touches": 0 }
+}
+```
+
+| Member | Meaning |
+|---|---|
+| `v` | `1`. |
+| `token` | The page token. Required. |
+| `signals` | Observations that are true, by name; at most 64 members. Names the reference implementation uses: `webdriver`, `untrusted_event`, `agent_marker`, `trap_instruction`, `decoy_pressed`, `self_identified`, `click_without_pointer`, `text_without_keys`, `pointer_teleport`, `multi_char_key`, `hold_skipped`. |
+| `counts` | How much ordinary interaction the page saw; at most 64 members: `pointer_moves`, `key_downs`, `touches`. |
+
+The header carries observations, never a verdict, and never anything a person typed. The header MUST occur once,
+with a value of 1 to 8192 characters, base64url without padding. Anything else (no header, more than one, too
+long, not base64url, not JSON, `v` not 1, no token, too many members, an unknown, used, expired or foreign token,
+a store failure) MUST score 100.
+
+### 14.4 The score
+
+The gate computes a score from 0 (nothing unusual) to 100 (automated). The page never supplies it.
+
+1. **Page evidence**, from 14.3, unless the site switched it off.
+2. **A self-declared agent** MAY score 100: the reference implementation does so for a `Signature-Agent` header, or
+   a user agent containing a name AI services publish for their fetchers. Such claims are not checked: believing
+   them can only lead to a challenge.
+3. **Outside sources** the site already runs (a CAPTCHA service), each giving 0 to 100. A source that fails,
+   cannot be reached or answers above 100 MUST score 100.
+
+The highest score stands. When page evidence is switched off and no outside source is configured, the score MUST
+be 100.
+
+How evidence becomes a score is the gate's own choice. The reference implementation's default (informative):
+
+| Observation | Adds |
+|---|---|
+| each of `webdriver`, `untrusted_event`, `agent_marker`, `trap_instruction`, `decoy_pressed`, `self_identified` | 100 |
+| each of `click_without_pointer`, `text_without_keys`, `pointer_teleport`, `multi_char_key`, `hold_skipped` | 40 |
+| each signal name it does not know | 20 |
+| the request came less than one second after the token was issued (`too_fast`) | 40 |
+| `pointer_moves`, `key_downs` and `touches` are all zero or missing (`no_interaction`) | 40 |
+
+The sum is capped at 100.
+
+### 14.5 Passing without an approval
+
+When the score is below the threshold:
+
+- the gate MUST record the pass in its audit stream before passing the request on, with the subject, the method,
+  host and path, the score and the reasons (the reference implementation's event is `wetsign.passed`). If it
+  cannot record it, it MUST challenge instead;
+- there is no approval, no retry token and no receipt. In `proxy` mode the gate MUST NOT sign the request as a
+  release (section 9), so the application cannot mistake it for an approved action;
+- the gate passes on the request as received, minus the headers of 14.7.
+
+### 14.6 The `Wetsign-Captcha` header
+
+When the site uses a CAPTCHA service as an outside source, the page sends the token the service's widget gave it:
+
+```http
+Wetsign-Captcha: <the widget's token>
+```
+
+The header MUST occur once, with a non-empty value of at most 4096 bytes; otherwise the source scores 100 without
+asking the service. A page SHOULD send it on the first request only (not on the retry of section 5.3) and only to
+the site's own origin. The service's answer MUST be checked for the site's host names and for freshness; any
+failure scores 100.
+
+### 14.7 Both headers are for the gate only
+
+`Wetsign-Evidence` and `Wetsign-Captcha` are read by the gate and by nothing else.
+
+- They are not part of the canonical action (section 4).
+- A route MUST NOT bind either of them (section 4.1, `headers`). A gate MUST treat a route that tries as
+  misconfigured and refuse its requests.
+- The gate MUST remove both from everything it passes on to the application, whether the request was approved
+  or passed. In `authorizer` mode the gate forwards nothing itself, so the proxy MUST be configured to send both
+  to the authorizer and to remove both from what it forwards.
+
+### 14.8 Security considerations
+
+- **A pass is not an approval.** On a `suspected` route an automated request can run with no person involved.
+  Sites SHOULD keep `always` for anything that cannot be undone.
+- **Evidence can be forged.** Anything that runs its own code in the page, or calls the server directly with a
+  page token it fetched, can send observations that look like a person's. The token only stops evidence from
+  being invented without a signed-in session, or replayed.
+- **Hidden traps are invisible to screenshots.** An agent that acts only on what the screen shows never meets
+  them.
+- **Real input looks real.** An agent that moves the operating system's real
+  pointer and keyboard produces the same events a person does.
+- **Failures challenge.** Every missing, malformed, unverifiable or unreachable input scores 100, so failure leads
+  to a challenge, never to a pass.
+
 ## Change log
 
 - **1, 15 December 2026.** First publication.
+- **15 December 2026, after publication.** Section 14 added: an optional extension for routes that ask only when
+  a request looks automated (the page token, the `Wetsign-Evidence` and `Wetsign-Captcha` headers). Sections 1 to
+  13 are unchanged. The labels `wetsign-action-v1` and `wetsign-challenge-v1` are unchanged.

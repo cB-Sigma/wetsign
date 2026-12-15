@@ -2,8 +2,11 @@
 
 Each release is published as the container image `ghcr.io/cb-sigma/wetsign:<version>` (linux/amd64 and
 linux/arm64), as the `wetsign` binary for Linux, macOS and Windows on amd64 and arm64, with a `checksums.txt`, on the
-[GitHub releases](https://github.com/cB-Sigma/wetsign/releases) page, and as the web component `@cb-sigma/wetsign` on
-npm. How to install: [docs/getting-started/install.md](docs/getting-started/install.md).
+[GitHub releases](https://github.com/cB-Sigma/wetsign/releases) page, and on npm as the web component
+`@cb-sigma/wetsign`, the Node module `@cb-sigma/wetsign-node`, the React module `@cb-sigma/wetsign-react`, and the six
+platform packages that carry the `wetsign` program for the Node module (`@cb-sigma/wetsign-linux-x64`,
+`-linux-arm64`, `-darwin-x64`, `-darwin-arm64`, `-win32-x64`, `-win32-arm64`). How to install:
+[docs/getting-started/install.md](docs/getting-started/install.md).
 
 ## 0.1.0
 
@@ -76,10 +79,48 @@ friction), pending the hands-on tests in [docs/security/agent-test-plan.md](docs
   separation).
 - `wetsign keygen` for receipt and hop keys; the install script, container image and release workflow.
 
+**Node and React**
+
+- `@cb-sigma/wetsign-node`: Express 4 and 5 middleware. `createWetsign({ site, origin, identify })`,
+  `wetsign.handler()` for the approval endpoints, `wetsign.guard({ tier, message, ... })` per route, and
+  `wetsign.json()` / `wetsign.urlencoded()` parsers that keep the exact bytes. The handler runs with the stored
+  request and gets the receipt in `req.wetsign`. `owns`, `forward` and `check` for other frameworks. Node 20 or
+  later.
+- `@cb-sigma/wetsign-react`: `useWetsign()` (a `fetch` that handles the approval), `WetsignProvider`,
+  `WetsignButton`, `WetsignEnroll`, `WetsignGuard` and `useWetsignAction`, for React 18 and 19, safe in server
+  components.
+- Engine mode (`wetsign engine`, `mode: engine`): the gate as a local helper process that the Node module starts
+  next to the application. Loopback only, a secret on every call, stops with the application. Not run by hand.
+- [Getting started with Node and React](docs/getting-started/node-react.md), and an example app in
+  `examples/node-react`.
+
+**Ask only when it looks automated**
+
+- A route can ask every time (`when: always`, the default) or only when the request looks automated
+  (`when: suspected`, with a `threshold`, 50 by default). The server scores each request from 0 to 100 from what
+  the page observed (the `Wetsign-Evidence` header, tied to a one-time page token from `{prefix}evidence/token`),
+  from a request that names itself an AI agent, and from optional outside sources. The highest score stands;
+  anything missing, malformed, unverifiable or unreachable counts as 100. Every request let through is recorded
+  (`wetsign.passed`, with its score) and has no receipt. Described in
+  [docs/how-it-works/when-to-ask.md](docs/how-it-works/when-to-ask.md) and, as an optional extension added after
+  the publication of version 1, in section 14 of the [wire contract](docs/spec/wire-contract.md).
+- `<wetsign-guard>` and `<WetsignGuard>`: a page-side watcher with traps people never meet: a stop notice, a hidden
+  instruction (replaceable with your own `trap-prompt` and `trap-href`, and `trap-reach` for who can find it), an
+  invisible decoy button, an optional press-and-hold, and an optional "Are you an AI assistant?" link.
+- CAPTCHA score sources (**experimental**): reCAPTCHA v3, Cloudflare Turnstile and hCaptcha can count towards the
+  score (`score.sources`, the `Wetsign-Captcha` header). Tested against stand-ins of each service only.
+
 **Docs**
 
 - The documentation site, the threat model, the security model, the agent test plan, approver notes for Indian
   deployments, and the research reports that came before the code.
+
+### Changed
+
+- The sentence a person approves is called `message` everywhere: in the summary on the wire, in receipts, in the
+  audit stream, in the Go API and in the YAML. It was called `verb` in early drafts. In the YAML it sits directly
+  on the route (`message`, `risk`, `fields`, `allow_unshown_body`), not under a `summary:` key.
+- `no_cool_down` can be set in the YAML (`approvers.builtin.no_cool_down`), for demos and local trials only.
 
 ### Security review
 
@@ -116,6 +157,10 @@ attempts are reserved before an approver is asked.
   challenge). Authorizer down: Envoy 403, Traefik 500; nothing passes.
 - In-path mode behind nginx 1.27.4, checked once by hand, not by a test in the repository.
 - Duo, the bring-your-own approver, the audit webhook, OTP and UPI against in-process fakes only.
+- The Node and React modules by their own tests, against the real `wetsign` program, on Linux only.
+- Asking only when a request looks automated, and the traps: browser automation (Playwright, in real Chromium)
+  only. That shows what the page observes for each shape of input, not that it can tell a person from an agent.
+  **Not tested against any real AI agent.**
 
 ### Experimental
 
@@ -124,11 +169,16 @@ attempts are reserved before an approver is asked.
 - Duo.
 - OTP and UPI (Go library only; no YAML section).
 - Caddy in front of `wetsign proxy` (not run).
+- Asking only when a request looks automated (`when: suspected`), the guard and its traps: the signs are hints,
+  not proof, and page observations can be forged by anything that runs its own code in the page.
+- CAPTCHA score sources (stand-ins only).
+- The Node module on macOS and Windows (not tested there).
 - Not covered by any test: HTTP/2, HTTP/3, TLS, gRPC `ext_authz`, multipart bodies, streaming and WebSockets.
 
 ### Not done
 
 - Aadhaar eSign, a DSC signer helper, Auth0, Okta and privacyIDEA adapters, Secure Payment Confirmation for
-  payments, and middleware for languages other than Go.
+  payments, and libraries for languages other than Go and Node. Fastify, Koa and Next.js adapters for the Node
+module.
 
 No part of this release has been tested against any real computer-use agent.

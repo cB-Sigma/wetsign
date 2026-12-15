@@ -2,8 +2,16 @@
 
 wetsign exists for one situation: something other than the account's owner drives the owner's own logged-in
 browser. An AI computer-use agent sees the whole desktop and acts through the pointer and keyboard. The server sees
-an ordinary session. wetsign does not try to detect the agent. It makes a gated action impossible to complete
-without a fresh approval bound to that one action, and it grades each approval by what the approval proves.
+an ordinary session. wetsign does not rely on detecting the agent. It makes a protected action impossible to
+complete without a fresh approval bound to that one action, and it grades each approval by what the approval
+proves.
+
+The grade is the **tier**: how the person must approve. **1** is a passkey on this computer, **2** a security key,
+**3** their phone. See [Tiers](tiers.md).
+
+By default every protected request is asked. A route can instead ask only when the request looks automated; that
+is a weaker guarantee, described in [when to ask](when-to-ask.md). The steps below are those of a request that is
+asked.
 
 !!! warning "Nothing here has been tested against a real agent"
     The tier assignments rest on documented properties of authenticators and on reasoning, not on observation.
@@ -21,7 +29,7 @@ without a fresh approval bound to that one action, and it grades each approval b
 
 ## One action, step by step
 
-1. **A gated request arrives** without a retry token. The gate asks your identity source who it belongs to, reads
+1. **A protected request arrives** without a retry token. The gate asks your identity source who it belongs to, reads
    the body up to its limit (1 MiB by default), and builds the summary on the server.
 2. **The gate stores the canonical action**: method, host, path and query exactly as received, `Content-Type`,
    `Content-Encoding`, the SHA-256 of the raw body bytes and their length, the subject and the summary. It hashes
@@ -77,12 +85,13 @@ and can only narrow. An integration can refuse or demand more; it can never allo
 ## What the page is for
 
 The page is a courtesy to people and to cooperative software, not a control. The web component shows the
-server's summary as text, words the button with the action ("Pay ₹5,000 to Acme Ltd", never "Submit"), and re-sends
+server's summary as text, words the button with the action ("Delete project Apollo permanently", never "Submit"), and re-sends
 the same bytes. Everything above holds if the page is skipped, scripted or repainted.
 
 ## Further reading
 
 - [Tiers](tiers.md): what each approval proves.
+- [When to ask](when-to-ask.md): always, or only when the request looks automated.
 - [Deployment modes](deployment-modes.md): where the gate sits, and what that costs.
 - [Wire contract](../spec/wire-contract.md): the exact bytes, headers and codes.
 - [Threat model](../security/threat-model.md): the adversary, the attacks and what stops them.
@@ -101,7 +110,7 @@ sequenceDiagram
     participant P as Phone
     participant A as Application
 
-    D->>G: POST /api/pay (the action)
+    D->>G: DELETE /api/projects/apollo (the action)
     G->>G: Store the action, a random nonce, an expiry
     G-->>D: 401 with the challenge = hash(nonce + action digest) and the summary
     alt Security key: tier 2, separation verified

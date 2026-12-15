@@ -1,7 +1,8 @@
 # Configuration
 
 `wetsign proxy` and `wetsign authorizer` read one YAML file (`-config`, default `/etc/wetsign/config.yaml`).
-`-check` loads it, builds everything, prints `configuration ok` and exits.
+`-check` loads it, builds everything, prints `configuration ok` and exits. `wetsign engine`, which the Node module
+starts for you, reads the same format; see [engine mode](#engine-mode).
 
 - **Unknown keys are errors**, so a misspelt setting never silently leaves an integration off.
 - **Every integration is its own section** and is off until that section is present. A section that is present
@@ -20,26 +21,27 @@ A complete example: [examples/config/proxy.yaml](https://github.com/cB-Sigma/wet
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `site` | string | **required** | Names the requester in every approval summary; the default receipt issuer. |
-| `mode` | `proxy` or `authorizer` | **required** | Must match the subcommand. |
-| `listen` | address | `:8080` | The public listener: in proxy mode everything, in authorizer mode the gate's own endpoints. |
+| `mode` | `proxy`, `authorizer` or `engine` | **required** | Must match the subcommand. |
+| `listen` | address | `:8080`; `127.0.0.1:0` in engine mode | The public listener: in proxy mode everything, in authorizer mode the gate's own endpoints, in engine mode the local API (loopback only). |
 | `origins` | list of origins | **required** | The origins your pages are served from (`https://portal.example`). State-changing calls to the gate must carry one of them as `Origin`. The first is the OIDC redirect origin and the default phone origin. |
 | `prefix` | path | `/.wetsign/` | The public path of the gate's own endpoints. Starts and ends with `/`. |
 | `upstream` | URL | required in proxy mode | The application. Not allowed in authorizer mode. |
 | `preserve_host` | bool | `false` | Proxy mode: send the original `Host` to the application instead of the upstream's. |
 | `authorizer` | section | required in authorizer mode | See [authorizer](#authorizer). Not allowed in proxy mode. |
-| `identity` | section | **required** | Who is signed in. See [identity](#identity). |
-| `routes` | list | none | The gated routes. See [routes](#routes). With none, everything passes through (a warning is logged). |
+| `identity` | section | **required** (not in engine mode) | Who is signed in. See [identity](#identity). |
+| `routes` | list | none (not in engine mode) | The protected routes. See [routes](#routes). With none, everything passes through (a warning is logged). |
 | `challenge_ttl` | duration | `3m` (at most `15m`) | How long an approval may take. |
 | `redeem_window` | duration | `60s` | How long after approval the retry must arrive. |
-| `max_body` | bytes | `1048576` (1 MiB) | The largest gated request body. Larger requests are refused (`413 too_large`), never passed. |
+| `max_body` | bytes | `1048576` (1 MiB) | The largest protected request body. Larger requests are refused (`413 too_large`), never passed. |
 | `max_per_minute` | int | `20` | Challenges per subject per minute, per replica. |
-| `approvers` | section | none | See [approvers](#approvers). With none, every gated action is refused (a warning is logged). |
+| `approvers` | section | none | See [approvers](#approvers). With none, every protected action is refused (a warning is logged). |
 | `caps` | map of approver ID to 1, 2 or 3 | none | Lowers an approver's maximum tier. A cap above the approver's own maximum has no effect; nothing raises one. An unknown ID is an error. |
 | `state` | section | memory | Shared state. See [state](#state). |
 | `receipts` | section | a key generated at start | See [receipts](#receipts). |
 | `hop_key_file` | path | a key generated at start | Ed25519 private key (PKCS#8 PEM, owner-only) that signs released requests, bring-your-own approver calls and audit webhooks. `wetsign keygen` makes one. |
 | `audit` | section | standard output | See [audit](#audit). |
 | `policy` | section | none | See [policy](#policy). |
+| `score` | section | the page's own evidence | What decides whether a request looks automated, for routes with `when: suspected`. See [score](#score). |
 
 ## authorizer
 
@@ -59,7 +61,7 @@ Exactly one of `header` or `endpoint`. wetsign has no users of its own.
 | --- | --- | --- | --- |
 | `identity.header.subject` | header name | **required** | A header set by the authenticating proxy in front (oauth2-proxy, an ingress with OIDC). Safe only if that proxy removes it from client requests and nothing else can reach the gate. Exactly one value is accepted. |
 | `identity.header.auth_time` | header name | none | A header with the last interactive sign-in, Unix seconds. Without it, enrolment in the built-in approver is refused. |
-| `identity.endpoint.url` | URL | **required** | A "who am I" URL, asked with `GET` for every gated request. `200` with JSON for a signed-in user; anything else refuses. |
+| `identity.endpoint.url` | URL | **required** | A "who am I" URL, asked with `GET` for every protected request. `200` with JSON for a signed-in user; anything else refuses. |
 | `identity.endpoint.forward` | list of header names | `Cookie`, `Authorization` | The request headers passed on to the URL. |
 | `identity.endpoint.subject_field` | string | `sub` | The JSON member holding the subject. |
 | `identity.endpoint.auth_time_field` | string | `auth_time` | The JSON member holding the last sign-in, Unix seconds. |
@@ -67,25 +69,44 @@ Exactly one of `header` or `endpoint`. wetsign has no users of its own.
 
 ## routes
 
-Each route gates one method and path.
+Each route protects one method and path.
+
+```yaml
+routes:
+  - match: DELETE /api/projects/{id}
+    tier: 1
+    message: "Delete project {{.path.id}} permanently"
+    risk: delete
+  - match: POST /api/admins
+    tier: 1
+    message: "Add {{.json.email}} as an admin"
+    risk: change
+    when: suspected
+```
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `routes[].match` | `"METHOD /path"` | **required** | A Go `net/http` pattern with a method: `POST /api/pay`, `DELETE /accounts/{id}`. Listing the same pattern twice is an error. |
-| `routes[].tier` | 1, 2 or 3 | **required** | The baseline requirement. Policy can raise it. |
-| `routes[].verified_separation` | bool | `false` | Demand separation verified by the gate. Today only an attested hardware key meets it. |
-| `routes[].summary.message` | template | **required** | The action in plain, risk-worded language: `"Pay ₹{{.form.amount}} to {{.form.payee}}"`. At most 120 characters after rendering. |
-| `routes[].summary.risk` | string | none | `payment`, `delete`, `sign`, `submit`, `change` or `other`. |
-| `routes[].summary.fields[].label` | string | | A fixed label, no template, at most 40 characters. |
-| `routes[].summary.fields[].value` | template | | At most 200 characters. Up to 12 fields. |
-| `routes[].summary.allow_unshown_body` | bool | `false` | A route whose summary reads nothing from the body refuses a request with a body, because a body the summary cannot show is a parameter the person never sees. Set this to accept one all the same. |
-| `routes[].bind_headers` | list of strings | | Request headers that are part of the action: stored, compared on the retry and forwarded from the stored copy. List every header the application reads to decide what it acts on (an account or tenant header). Headers not listed come from the retry and are not part of what was approved. |
+| `routes[].match` | `"METHOD /path"` | **required** | A Go `net/http` pattern with a method: `POST /api/admins`, `DELETE /api/projects/{id}`. Listing the same pattern twice is an error. |
+| `routes[].tier` | 1, 2 or 3 | **required** | How the person must approve: **1** a passkey on this computer, **2** a security key, **3** their phone ([tiers](../how-it-works/tiers.md)). Policy can raise it. |
+| `routes[].verified_separation` | bool | `false` | With tier 2: only a security key the gate has checked is a genuine hardware key will do. |
+| `routes[].message` | template | **required** | The sentence the person approves, in plain words: `"Delete project {{.path.id}} permanently"`. At most 120 characters after rendering. |
+| `routes[].risk` | string | none | `delete`, `change`, `sign`, `submit`, `payment` or `other`. |
+| `routes[].fields[].label` | string | | A fixed label, no template, at most 40 characters. |
+| `routes[].fields[].value` | template | | At most 200 characters. Up to 12 fields. |
+| `routes[].allow_unshown_body` | bool | `false` | A route whose message and fields read nothing from the body refuses a request with a body, because a body the person is not shown is a parameter they never see. Set this to accept one all the same. |
+| `routes[].bind_headers` | list of strings | | Request headers that are part of the action: stored, compared on the retry and forwarded from the stored copy. List every header the application reads to decide what it acts on (an account or tenant header). Headers not listed come from the retry and are not part of what was approved. Up to 16. `Wetsign-Approval`, `Wetsign-Receipt`, `Wetsign-Evidence` and `Wetsign-Captcha` cannot be bound: a route that lists one refuses every request as `misconfigured`. |
+| `routes[].when` | `always` or `suspected` | `always` | `always`: the person approves every time. `suspected`: only when the request looks automated ([when to ask](../how-it-works/when-to-ask.md)). Any other value is an error at start. |
+| `routes[].threshold` | 1 to 100 | `50` | With `when: suspected`: the score at or above which the person is asked. |
 
-Summary templates are Go text templates over `.form` (an `application/x-www-form-urlencoded` body), `.json` (a JSON
-object body; nested members by dotted access, numbers as written), `.query` (the query parameters) and `.path` (the
-pattern's wildcards). A route reads its body as a form or as JSON, not both. The parse is strict: a name that is
-missing or repeated, a value of the wrong shape, a body of another content type or an encoded body is refused,
-never guessed at. Control and format characters are removed and whitespace collapsed before the summary is stored.
+`message`, `risk`, `fields` and `allow_unshown_body` sit directly on the route. Older examples nested them under a
+`summary:` key; that key is not accepted.
+
+Message and field templates are Go text templates over `.form` (an `application/x-www-form-urlencoded` body),
+`.json` (a JSON object body; nested members by dotted access, numbers as written), `.query` (the query parameters)
+and `.path` (the pattern's wildcards). A route reads its body as a form or as JSON, not both. The parse is strict: a
+name that is missing or repeated, a value of the wrong shape, a body of another content type or an encoded body is
+refused, never guessed at. Control and format characters are removed and whitespace collapsed before the summary
+is stored.
 
 ## approvers
 
@@ -101,6 +122,7 @@ The built-in WebAuthn approver ([built-in](../approvers/builtin.md)). Its origin
 | `passkey` | bool | `true` | The passkey mode (tier 1). |
 | `phone` | bool | `true` | The phone mode (tier 3, asserted). |
 | `cool_down` | duration | `24h` | How long a new credential waits before it can approve anything. |
+| `no_cool_down` | bool | `false` | A new credential can approve at once. **For demos and local trials only**: with it, a session that can add a credential can approve with it straight away. |
 | `fresh_sign_in` | duration | `5m` | How recent the sign-in must be to add or remove a credential. |
 | `hardware_keys.roots_file` | path | **required** with `hardware_keys` | PEM attestation root certificates of the key makers you accept. |
 | `hardware_keys.aaguids` | list of UUIDs | **required** with `hardware_keys` | The authenticator models you accept. |
@@ -235,16 +257,32 @@ What decides whether a request looks automated, on routes with `when: suspected`
 | `score.sources[].timeout` | duration | `5s` | Bounds one call to the service. |
 | `score.sources[].endpoint` | URL | the service's | A regional or test verification URL. https unless loopback. |
 
+## engine mode
+
+`mode: engine` is the gate as a local helper for the [Node module](../how-it-works/deployment-modes.md#the-node-module-engine).
+You do not write this file or run the command yourself: `createWetsign(...)` writes the configuration from its
+options, starts `wetsign engine -config -`, and passes it on standard input as one line of JSON.
+
+- `identity`, `routes`, `upstream` and `authorizer` are not allowed: the application's own code says who is signed
+  in and which requests are protected.
+- `listen` must be a loopback address; the default is `127.0.0.1:0` (a random port). The engine refuses to start
+  on any other address.
+- The secret every call must carry comes from the `WETSIGN_ENGINE_SECRET` environment variable (at least 32
+  characters), never from the file.
+- Everything else (`site`, `origins`, `prefix`, `approvers`, `state`, `receipts`, `audit`, `policy`, `score` and the
+  limits) means what it means in the other modes. The Node module's options map onto these keys in camelCase, and
+  its `engineConfig` option takes any of them in the file's own spelling.
+
 ## Not in the YAML
 
-Settable in Go only: the gate's `MaxAttempts` (failed attempts per approval, default 5), the built-in approver's
-`MaxCredentials` (10) and `NoCoolDown`, Duo's `Label`, `Username` and `VerifiedPush`, OIDC's `SubjectMap` and
+Settable in Go only: the gate's `MaxAttempts` (failed attempts per approval, default 5) and `Scorer` (your own
+scoring of page evidence), the built-in approver's `MaxCredentials` (10), Duo's `Label`, `Username` and `VerifiedPush`, OIDC's `SubjectMap` and
 `ClockSkew`, Redis clusters and Sentinel, the webhook's queue and retries, and the OTP and UPI approvers.
 
 ## What a summary template refuses
 
 A summary is built from a parse of the request, and two parsers can read the same bytes differently. So the
-gate refuses, on a gated route: a `Content-Type` with any parameter other than `charset=utf-8`; names that are
+gate refuses, on a protected route: a `Content-Type` with any parameter other than `charset=utf-8`; names that are
 equal, or equal without regard to case; parameter names with characters outside `A-Z a-z 0-9 _ -`; a name that
 is both in the query and at the top level of the body; and a value that is not one plain value where the
 template prints it (an array, an object, `true`, `false`, `null`, or a number such as `5e3`). A summary shows

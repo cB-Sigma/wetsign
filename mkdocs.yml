@@ -87,11 +87,13 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started:
+      - Node and React: getting-started/node-react.md
       - Quick start: getting-started/quickstart.md
       - Install: getting-started/install.md
   - How it works:
       - Overview: how-it-works/overview.md
       - Tiers: how-it-works/tiers.md
+      - When to ask: how-it-works/when-to-ask.md
       - Deployment modes: how-it-works/deployment-modes.md
   - Approvers:
       - Built-in: approvers/builtin.md

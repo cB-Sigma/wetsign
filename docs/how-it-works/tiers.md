@@ -1,6 +1,10 @@
 # Tiers
 
-An approval is graded. A grade has a **tier** and three properties, each `verified` (checked cryptographically by
+A tier is how the person must approve: **1** a passkey on this computer, **2** a security key, **3** their phone.
+Each protected route says which tier it needs (`tier` in the configuration). A higher tier counts for a lower one,
+unless the route demands [verified separation](#verified-separation).
+
+Behind that short version, an approval is graded. A grade has a **tier** and three properties, each `verified` (checked cryptographically by
 the gate itself), `asserted` (rests on configuration or on what another system says) or `none`. The grade is
 written into every receipt as it is, so an approval through a phone page or an identity provider carries an honest
 label.
@@ -66,7 +70,8 @@ routes:
   - match: DELETE /api/account
     tier: 2
     verified_separation: true
-    summary: {message: Delete account permanently, risk: delete}
+    message: Delete account permanently
+    risk: delete
 ```
 
 ## Choosing a tier

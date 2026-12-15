@@ -1,11 +1,17 @@
 # Quick start
 
 Three steps: run the demo to see the flow, put `wetsign proxy` in front of an application with a YAML file, then,
-for a Go application, gate a route in code.
+for a Go application, protect a route in code.
+
+!!! tip "Using Node and React?"
+    Start with [Node and React](node-react.md) instead: about ten lines on the server and ten on the page.
+
+Each protected action has a **tier**: how the person must approve. **1** is a passkey on this computer, **2** a
+security key, **3** their phone. See [Tiers](../how-it-works/tiers.md).
 
 ## 1. Run the demo
 
-The demo is a fake state portal, the *Seva demo portal*, with three gated actions:
+The demo is a fake state portal, the *Seva demo portal*, with three protected actions:
 
 | Action | Requires | Approved with |
 | --- | --- | --- |
@@ -76,10 +82,11 @@ is the WebAuthn relying party ID.
 
 ## 2. Put wetsign in front of an application
 
-For an application in any language, `wetsign proxy` is the reverse proxy in front of it. It gates the routes you
-list and passes everything else through. After approval it forwards its own stored copy of the action, signed.
+For an application in any language, `wetsign proxy` is the reverse proxy in front of it. It protects the routes
+you list and passes everything else through. After approval it forwards its own stored copy of the action, signed.
 
-Start from [examples/config/proxy.yaml](https://github.com/cB-Sigma/wetsign/blob/main/examples/config/proxy.yaml):
+A configuration for a site where deleting a project always needs an approval, and adding an admin needs one only
+when the request looks automated:
 
 ```yaml
 site: Example portal
@@ -93,14 +100,15 @@ identity:
     url: http://app:3000/whoami      # 200 {"sub": "...", "auth_time": 1797346800} for a signed-in session
 
 routes:
-  - match: POST /api/pay
+  - match: DELETE /api/projects/{id}
     tier: 1
-    summary:
-      message: "Pay ₹{{.form.amount}} to {{.form.payee}}"
-      risk: payment
-      fields:
-        - {label: Payee, value: "{{.form.payee}}"}
-        - {label: Amount, value: "₹{{.form.amount}}"}
+    message: "Delete project {{.path.id}} permanently"
+    risk: delete
+  - match: POST /api/admins
+    tier: 1
+    message: "Add {{.json.email}} as an admin"
+    risk: change
+    when: suspected          # ask only when the request looks automated
 
 approvers:
   builtin:
@@ -109,7 +117,7 @@ approvers:
     credentials_file: /var/lib/wetsign/credentials.json
 ```
 
-(The example has two more routes: a tier 3 filing and a tier 2 deletion with `verified_separation`.)
+A longer example is [examples/config/proxy.yaml](https://github.com/cB-Sigma/wetsign/blob/main/examples/config/proxy.yaml).
 
 1. **Point it at your application.** Set `origins` to the origin your pages are served from, `upstream` to the
    application, and `approvers.builtin.rp_id` to your domain.
@@ -117,8 +125,8 @@ approvers:
    ...}` for a signed-in session (Unix seconds), anything else otherwise. wetsign calls it with the request's
    `Cookie` and `Authorization` headers. Or, behind an authenticating proxy, use `identity.header`; see
    [Configuration](../reference/configuration.md#identity).
-3. **List the gated routes**, each with a tier and a summary in the action's own words. The summary is built on the
-   server from the request; a body with duplicate names or the wrong shape is refused.
+3. **List the protected routes**, each with a tier and a `message`: the sentence the person approves. The message
+   is built on the server from the request; a body with duplicate names or the wrong shape is refused.
 4. **Check it**, then run it:
 
     ```sh
@@ -126,15 +134,16 @@ approvers:
     wetsign proxy -config proxy.yaml
     ```
 
-5. **Add the page side.** Load `/.wetsign/wetsign.js` and wrap the forms of gated actions in `<wetsign-action>`; add
-   `<wetsign-enroll>` to your security page so people can add a passkey ([web component](../reference/web-component.md)).
+5. **Add the page side.** Load `/.wetsign/wetsign.js` and wrap the forms of protected actions in `<wetsign-action>`
+   (inside `<wetsign-guard>` for routes with `when: suspected`); add `<wetsign-enroll>` to your settings page so
+   people can add a passkey ([web component](../reference/web-component.md)).
 6. **Make the gate the only way in.** Firewall the application, or set `hop_key_file` and have the application
    verify the gate's signature and receipt ([receipts](../integrations/receipts.md#checking-a-released-request)).
 
 Put nginx, Caddy or your load balancer in front of `wetsign proxy`, with everything routed through it. For Envoy or
 Traefik, the gate can instead be an external authorizer: see [Proxies](../integrations/proxies.md).
 
-## 3. Gate a route in Go
+## 3. Protect a route in Go
 
 In a Go application the gate runs inside it. This is the strongest mode: your handler runs with the gate's stored
 request, never with what the browser sent again.
@@ -150,22 +159,21 @@ if err != nil {
 }
 mux := http.NewServeMux()
 mux.Handle("/.wetsign/", g.Handler()) // the approval endpoints, the script and enrolment
-mux.Handle("POST /api/pay", g.Guard(gate.Route{
+mux.Handle("DELETE /api/projects/{id}", g.Guard(gate.Route{
 	Require: gate.Requirement{Tier: gate.TierFriction},
 	Summarize: func(r *http.Request, body []byte) (gate.Summary, error) {
-		f, err := url.ParseQuery(string(body)) // the same bytes your handler will read
-		if err != nil {
-			return gate.Summary{}, err
-		}
-		return gate.Summary{Message: "Pay ₹" + f.Get("amount") + " to " + f.Get("payee"), Risk: "payment"}, nil
+		return gate.Summary{Message: "Delete project " + r.PathValue("id") + " permanently", Risk: "delete"}, nil
 	},
-})(http.HandlerFunc(pay)))
+})(http.HandlerFunc(deleteProject)))
 log.Fatal(http.ListenAndServe(":8080", mux))
 ```
 
 - `currentUser` is your sign-in: a `gate.IdentityFunc`, `func(*http.Request) (gate.Identity, error)`. Set
   `AuthTime` to the last interactive sign-in, or enrolment is refused.
-- `Summarize` runs on every attempt; a retry whose summary differs is refused. Parse the body as your handler will.
+- `Summarize` runs on every attempt; a retry whose summary differs is refused. If it reads the body, parse it as
+  your handler will.
+- To ask only when the request looks automated, add `When: gate.WhenSuspected` to the route
+  ([when to ask](../how-it-works/when-to-ask.md)).
 - Without a store, a receipt key or an audit sink, the gate uses memory, a key generated at start and JSON lines on
   standard output. With more than one replica, configure a shared [store](../integrations/state.md).
 - The handler can call `gate.Released(r.Context())` to get the release and its receipt, or to refuse to run without
