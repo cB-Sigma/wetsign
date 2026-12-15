@@ -69,7 +69,24 @@ page, or software acting for someone, sees what the button really does. A missin
 The approval dialog `wetsignFetch` opens: a native modal `<dialog>` in a shadow root. It shows only what the server
 sent, always as text: the site, the action as the heading, its fields, the tier required in words, the line "This
 step must be completed by a person.", one button per way of approving ("Approve with passkey: Pay ₹5,000 to Acme
-Ltd"), a countdown and "Cancel: do nothing". A phone approval shows the server's QR code as an image. Escape cancels.
+Ltd"), a countdown and "Cancel: do nothing". Escape cancels.
+
+What the dialog shows after the person picks a way of approving depends on what the server's `start` answer asks
+for, not only on the approver's kind:
+
+| Kind | Server's `start` answer | The dialog shows |
+| --- | --- | --- |
+| `webauthn`, `webauthn-key` | `publicKey` options | The browser's passkey or security-key prompt. |
+| `phone` | `qr_svg` | The QR code as an image; waits for the phone. |
+| `oidc` | `url` | A sign-in window; waits for it. |
+| `otp` (or any kind) | `input: "code"`, `digits`, `message`, `ref` | Code entry: the message, "Reference in the message", one numeric field labelled "Code from your phone", "Confirm with code: {action}" and "Send a new code". |
+| `upi` (or any other kind) | `message`, optional `qr_svg`, `reference`, `code` | The message, the QR code as an image when sent, the reference; waits for the approval. |
+
+Code entry posts `{"code": "..."}` to `complete`. A wrong code is shown inline and the person can try again; once
+the tries are used up (`denied`) the dialog ends with a refusal. "Send a new code" calls `start` again; the server
+may refuse it for a short while (`rate_limited`), and its reason is shown. The length is checked in the page only
+for convenience: the gate decides. A QR code is always loaded as an `<img>` from a `data:` URI, never inserted as
+markup, and every other string from the server is shown as text.
 
 ## `<wetsign-enroll>`
 
