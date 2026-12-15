@@ -14,11 +14,18 @@ Payments usually have this already: your bank or UPI app asks you to approve eac
 idea to everything else.
 
 ```mermaid
-flowchart LR
-    A["Someone clicks<br/><b>Submit tax filing</b>"] --> B["wetsign puts it on hold.<br/>Nothing has happened yet."]
-    B --> C["It asks the person:<br/><i>Submit GSTR-3B for<br/>November 2026?</i>"]
-    C -- "they approve on<br/>their key or phone" --> D["The filing goes through,<br/>exactly as approved"]
-    C -. "they don't, or the<br/>request was changed" .-> E["Nothing happens"]
+flowchart TB
+    subgraph before["Without wetsign"]
+        direction LR
+        a1["🤖 AI agent<br/>using your browser"] -- "clicks Submit" --> s1["Website"] --> d1["❌ Filing submitted.<br/>Nobody asked you."]
+    end
+    subgraph after["With wetsign"]
+        direction LR
+        a2["🤖 AI agent<br/>using your browser"] -- "clicks Submit" --> s2["Website<br/>waits"] -- "asks you" --> p2["🧑 You, on your phone<br/>or security key:<br/><i>Submit GSTR-3B for Nov 2026?</i>"]
+        p2 -- "Approve" --> d2["✅ Filing submitted"]
+        p2 -- "Ignore or refuse" --> x2["🚫 Nothing happens"]
+    end
+    before ~~~ after
 ```
 
 ## Why you might need it
