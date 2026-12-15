@@ -75,7 +75,10 @@ type Approver interface {
 	// Start begins an attempt and returns what the page needs to continue (WebAuthn request options, a URL to
 	// open, a code to show). It may be called again to restart.
 	Start(ctx context.Context, s *Session) (client any, err error)
-	// Complete verifies a response relayed by a browser.
+	// Complete verifies a response relayed by a browser. Everything in response is untrusted: the signed-in page,
+	// or whatever drives it, can post any JSON here through the gate's complete endpoint. An approver whose answer
+	// arrives server to server (a webhook, a redirect) must make Complete able to tell that answer from a forgery,
+	// for example by a secret only its own handler holds.
 	Complete(ctx context.Context, s *Session, response json.RawMessage) (Outcome, error)
 	// Poll asks the approver's own back end for the result.
 	Poll(ctx context.Context, s *Session) (Outcome, error)
