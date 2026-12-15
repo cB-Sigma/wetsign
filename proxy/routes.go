@@ -180,4 +180,4 @@ func Unclean(r *http.Request) bool {
 }
 
 // reserved are headers only the gate may set on what reaches the application.
-var reserved = []string{gate.HeaderReceipt, gate.HeaderApproval, gate.HeaderEvidence, "Signature", "Signature-Input", "Content-Digest"}
+var reserved = []string{gate.HeaderReceipt, gate.HeaderApproval, gate.HeaderEvidence, gate.HeaderCaptcha, "Signature", "Signature-Input", "Content-Digest"}

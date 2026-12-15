@@ -367,6 +367,11 @@ export class WetsignDialog extends BaseElement {
     return promise;
   }
 
+  /** Cancels the open approval, as the Cancel button does: the server is told, and run rejects with "cancelled". */
+  cancel(): Promise<void> {
+    return this.#onCancel();
+  }
+
   /** The approval this dialog is showing. */
   get approval(): ApprovalView | undefined {
     return this.#approval;

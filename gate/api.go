@@ -275,6 +275,7 @@ func (rel *Release) Request(retry *http.Request) *http.Request {
 	setOrDel(out.Header, "Content-Encoding", rel.ContentEncoding)
 	out.Header.Del(HeaderReceipt)
 	out.Header.Del(HeaderEvidence)
+	out.Header.Del(HeaderCaptcha)
 	if rel.Receipt != "" {
 		out.Header.Set(HeaderReceipt, rel.Receipt)
 	}

@@ -4,6 +4,8 @@
 import { WetsignAction } from './action.js';
 import { WetsignDialog } from './dialog.js';
 import { WetsignEnroll } from './enroll.js';
+import { WetsignGuard } from './guard.js';
+import { startWatching } from './watch.js';
 
 export { wetsignFetch, approve } from './fetch.js';
 export { WetsignError, isWetsignError } from './errors.js';
@@ -12,6 +14,18 @@ export { toB64url, fromB64url } from './b64.js';
 export { WetsignAction, GENERIC_LABEL, type SuccessDetail, type RefusedDetail } from './action.js';
 export { WetsignDialog, TIER_WORDS, ADVISORY, approveName } from './dialog.js';
 export { WetsignEnroll, type CredentialView } from './enroll.js';
+export { WetsignGuard, STOP_NOTICE, TRAP_TEXT, TRAP_LABEL, DECOY_LABEL, ASK_TEXT, ASK_THANKS, HOLD_HINT } from './guard.js';
+export {
+  AGENT_MARKER_IDS,
+  WATCH_SELECTOR,
+  collectEvidence,
+  recordSignal,
+  startWatching,
+  type Evidence,
+  type SignalDetail,
+  type SignalName,
+} from './watch.js';
+export { EVIDENCE_HEADER, prepareEvidence, type PrepareOptions } from './evidence.js';
 export {
   PROBLEM_APPROVAL_REQUIRED,
   PROBLEM_REFUSED,
@@ -33,6 +47,7 @@ export function defineElements(): void {
     ['wetsign-dialog', WetsignDialog],
     ['wetsign-action', WetsignAction],
     ['wetsign-enroll', WetsignEnroll],
+    ['wetsign-guard', WetsignGuard],
   ];
   for (const [name, ctor] of all) {
     if (!customElements.get(name)) customElements.define(name, ctor);
@@ -40,3 +55,5 @@ export function defineElements(): void {
 }
 
 defineElements();
+// The watcher starts with the package (passive listeners only; nothing is sent until a protected request).
+startWatching();

@@ -63,4 +63,17 @@ export interface WetsignOptions {
   fetch?: typeof fetch;
   /** Where the approval dialog is attached. Defaults to document.body. */
   container?: HTMLElement;
+  /**
+   * What the page observed about who is driving it, sent with the first request as the Wetsign-Evidence header
+   * (same origin only) for servers that ask only when a request looks automated. On by default; `false` switches
+   * it off. An element limits the per-field observations to those inside it.
+   */
+  evidence?: boolean | Element;
+  /**
+   * Cancels an open approval when it aborts: the dialog closes, the server is told (DELETE), and the call rejects
+   * with code "cancelled". A request that was already approved is still sent.
+   */
+  signal?: AbortSignal;
+  /** Called when the approval dialog opens, with the approval the server asked for. */
+  onApprovalStart?: (approval: ApprovalView) => void;
 }

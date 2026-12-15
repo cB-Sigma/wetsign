@@ -14,6 +14,11 @@ import (
 // HeaderEvidence carries what the page observed about how it was used, on a protected request.
 const HeaderEvidence = "Wetsign-Evidence"
 
+// HeaderCaptcha carries a CAPTCHA provider's token (reCAPTCHA, Turnstile, hCaptcha) for a RiskSource to check.
+// Like HeaderEvidence it is read by the gate only: it is removed from what reaches the application and a route
+// cannot bind it.
+const HeaderCaptcha = "Wetsign-Captcha"
+
 // When a route asks a person.
 const (
 	// WhenAlways asks for every request. It is the default, and the only setting that does not depend on what

@@ -5,6 +5,7 @@
  * during server rendering does not throw; the elements are only ever defined where customElements exists.
  */
 export const BaseElement: typeof HTMLElement =
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- a stand-in that is never instantiated
   typeof HTMLElement === 'undefined' ? (class {} as unknown as typeof HTMLElement) : HTMLElement;
 
 /** Makes an element invisible on screen while keeping it in the DOM, in layout (1 px, never 0) and, unless it is

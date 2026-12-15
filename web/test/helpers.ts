@@ -8,11 +8,15 @@ export interface Call {
   body: unknown;
 }
 
-/** A fetch mock that records every call and answers through handler. */
-export function mockFetch(handler: (c: Call, n: number) => Response | Promise<Response>) {
+/**
+ * A fetch mock that records every call and answers through handler. Page-token requests (evidence/token) are
+ * answered 404 and not recorded, unless `tokens` is set: then they go to the handler like any other call.
+ */
+export function mockFetch(handler: (c: Call, n: number) => Response | Promise<Response>, opts: { tokens?: boolean } = {}) {
   const calls: Call[] = [];
   const f = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const c: Call = { url: String(input), method: (init.method || 'GET').toUpperCase(), headers: new Headers(init.headers), body: init.body };
+    if (!opts.tokens && c.url.endsWith('/evidence/token')) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
     calls.push(c);
     return handler(c, calls.length);
   });

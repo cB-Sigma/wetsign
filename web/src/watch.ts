@@ -340,9 +340,7 @@ function onPaste(): void {
 }
 
 function codePoints(t: string): number {
-  let n = 0;
-  for (const _ of t) n++;
-  return n;
+  return Array.from(t).length;
 }
 
 /**

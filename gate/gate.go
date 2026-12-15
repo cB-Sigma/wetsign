@@ -380,7 +380,7 @@ func (rt Route) valid() bool {
 	seen := map[string]bool{}
 	for _, h := range rt.BindHeaders {
 		l := strings.ToLower(h)
-		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) || l == strings.ToLower(HeaderEvidence) {
+		if !validHeaderName(h) || seen[l] || l == strings.ToLower(HeaderApproval) || l == strings.ToLower(HeaderReceipt) || l == strings.ToLower(HeaderEvidence) || l == strings.ToLower(HeaderCaptcha) {
 			return false
 		}
 		seen[l] = true

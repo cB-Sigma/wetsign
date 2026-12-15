@@ -918,11 +918,13 @@ type fakeRisk struct {
 	score int
 	err   error
 	asked int
+	token string
 }
 
 func (f *fakeRisk) Name() string { return "recaptcha" }
-func (f *fakeRisk) Score(context.Context, *http.Request, string) (int, []string, error) {
+func (f *fakeRisk) Score(_ context.Context, r *http.Request, _ string) (int, []string, error) {
 	f.asked++
+	f.token = r.Header.Get(HeaderCaptcha)
 	return f.score, []string{"score"}, f.err
 }
 
@@ -931,14 +933,19 @@ func TestAnOutsideScoreSourceCanOnlyMakeTheGateAskMore(t *testing.T) {
 	h := newHarness(t, func(c *Config) { c.RiskSources = []RiskSource{src} }, &fakeApprover{id: "pk", max: friction})
 	ran := 0
 	h.srv.(*http.ServeMux).Handle("POST /soft", h.g.Guard(Route{Require: Requirement{Tier: TierFriction}, Summarize: summarize, When: WhenSuspected})(
-		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran++ })))
+		http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			ran++
+			if r.Header.Get(HeaderCaptcha) != "" {
+				t.Error("the CAPTCHA token reached the handler")
+			}
+		})))
 	send := func() int {
 		ev := h.evidence("alice", nil, human)
 		h.clk.add(5 * time.Second)
-		return h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev).Code
+		return h.do("POST", "/soft", "alice", `1`, HeaderEvidence, ev, HeaderCaptcha, "provider-token").Code
 	}
-	if code := send(); code != 200 || ran != 1 || src.asked != 1 {
-		t.Fatalf("both sources content: %d ran=%d asked=%d", code, ran, src.asked)
+	if code := send(); code != 200 || ran != 1 || src.asked != 1 || src.token != "provider-token" {
+		t.Fatalf("both sources content: %d ran=%d asked=%d token=%q", code, ran, src.asked, src.token)
 	}
 	src.score = 90
 	if code := send(); code != http.StatusUnauthorized || ran != 1 {
