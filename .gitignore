@@ -1,0 +1,29 @@
+# Build output
+/bin/
+/dist/
+*.test
+coverage.out
+
+# Dependencies (gate/assets/wetsign.js is generated from web/ but tracked: the Go library embeds it)
+node_modules/
+/web/dist/
+
+# The end-to-end suite's screenshots and traces
+/e2e/out/
+/e2e/test-results/
+
+# Environment files
+.env
+.env.*
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# The binary, when built in the repository root
+/wetsign
+
+# The documentation site, built by mkdocs (mkdocs.yml)
+/site/

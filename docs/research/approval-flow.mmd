@@ -1,0 +1,38 @@
+sequenceDiagram
+    autonumber
+    actor H as Human
+    participant A as Agent on the Mac
+    participant B as Browser page (web component)
+    participant S as Server verifier
+    participant K as Hardware key (officials)
+    participant P as Phone page (citizens)
+
+    Note over A,B: Same Mac. The agent sees and controls everything here.
+
+    A->>B: Fills the form, clicks "Submit filing"
+    B->>S: Request action (type, account, amount, document hash)
+    S->>S: Store action + random nonce, 2 min expiry, single use
+    S-->>B: Approval ID + challenge = hash(nonce + action)
+
+    alt Official: enforceable tier
+        B-->>H: Shows summary, asks for key touch
+        H->>K: Touches the key
+        K->>S: Signature over the challenge (key was attested at enrolment)
+    else Citizen: strong-friction tier
+        B-->>H: Shows a QR code for this approval ID
+        H->>P: Scans the QR with the phone camera
+        P->>S: Fetch the stored action
+        S-->>P: Action details
+        P-->>H: Shows "Submit GST filing, 1,24,000, Nov 2026"
+        H->>P: Fingerprint or face on the phone
+        P->>S: Signature over the challenge
+    end
+
+    S->>S: Check signature, origin, challenge, expiry, not used before
+    alt All checks pass
+        S->>S: Execute the stored action (not what the browser sends now)
+        S-->>B: Done
+    else Anything changed, expired or reused
+        S-->>B: Refused, start again
+    end
+    Note over S: Signature-type actions then go to Aadhaar eSign

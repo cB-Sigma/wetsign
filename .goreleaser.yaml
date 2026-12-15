@@ -1,0 +1,59 @@
+# Release configuration for the wetsign binary (cmd/wetsign). Releases are cut by pushing a v* tag; see
+# .github/workflows/release.yml, which also publishes the container image and the npm package. Validate locally with
+# `goreleaser check` and try a build with `goreleaser release --snapshot --clean`.
+# scripts/install.sh downloads the archives below by name and checks them against checksums.txt: change both together.
+version: 2
+
+project_name: wetsign
+
+builds:
+  - id: wetsign
+    main: ./cmd/wetsign
+    binary: wetsign
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+
+release:
+  draft: false
+  prerelease: auto

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Approve on this phone</title>
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<main id="app" aria-live="polite">
+  <p id="status">Loading…</p>
+  <section id="action" hidden>
+    <p class="site" id="site"></p>
+    <h1 id="verb"></h1>
+    <dl id="fields"></dl>
+    <p class="note">Check that this is what you asked for. If it is not, refuse.</p>
+    <button id="approve" type="button"></button>
+    <button id="deny" type="button" class="secondary">Refuse</button>
+  </section>
+  <section id="enrol" hidden>
+    <h1>Add this phone</h1>
+    <p id="enrol-site"></p>
+    <p class="note">This phone will be able to approve high-risk actions for your account after the waiting period.</p>
+    <button id="add" type="button">Add this phone as an approver</button>
+  </section>
+</main>
+<script src="phone.js"></script>
+</body>
+</html>

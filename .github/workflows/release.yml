@@ -1,0 +1,224 @@
+name: Release
+# A version tag (v1.2.3) publishes a release: the checks of ci.yml, the container image on GHCR for linux/amd64 and
+# linux/arm64 (ghcr.io/cb-sigma/wetsign:1.2.3, :1.2 and :latest; a prerelease tag such as v1.2.3-rc.1 only
+# :1.2.3-rc.1), a GitHub release with the wetsign binary for Linux, macOS and Windows, built by GoReleaser
+# (.goreleaser.yaml), and the web component on npm (@cb-sigma/wetsign, dist-tag next for a prerelease).
+#
+# Two ways to cut one:
+#   * Push a tag vX.Y.Z.
+#   * Actions tab -> Release -> "Run workflow" on main with the version (X.Y.Z): the first job creates the tag vX.Y.Z on
+#     that commit, refusing a version that already has a tag, and the rest runs from it.
+#
+# Either way CHANGELOG.md must have a section "## X.Y.Z" (scripts/release-notes.sh): the first job refuses the release
+# without one, before a tag is created or anything is built, and that section becomes the GitHub release's body.
+#
+# The npm package is published only when the NPM_TOKEN secret is set; without it the npm job says so and the rest of
+# the release goes ahead.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the v (for example 0.1.0 or 0.2.0-rc.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Release tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      ref: ${{ steps.tag.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the pushed tag, or create one for a manual run
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT" != "workflow_dispatch" ]; then
+            # A pushed tag is already there; a release without its notes still stops here, before anything is built.
+            scripts/release-notes.sh "$REF_NAME" > /dev/null
+            echo "ref=$REF_NAME" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::version must look like 1.2.3 or 1.2.3-rc.1, got: $INPUT_VERSION"
+            exit 1
+          fi
+          # No tag without release notes: CHANGELOG.md must have a section "## <version>" (scripts/release-notes.sh).
+          if ! scripts/release-notes.sh "$INPUT_VERSION" > /dev/null; then
+            echo "::error::CHANGELOG.md has no section \"## $INPUT_VERSION\": add the release notes on main first"
+            exit 1
+          fi
+          tag="v$INPUT_VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::tag $tag already exists"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "wetsign $tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          echo "ref=$tag" >> "$GITHUB_OUTPUT"
+
+  check:
+    name: Lint and test
+    needs: tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: cd web && npm ci
+      - run: make lint
+      - run: make check-assets
+      - run: make test
+
+  image:
+    name: Container image
+    needs: [tag, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/cb-sigma/wetsign
+          # latest=auto: :latest only for a release tag (v1.2.3), never for a prerelease (v1.2.3-rc.1), which gets
+          # only its own version tag.
+          flavor: latest=auto
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.tag.outputs.ref }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.ref }}
+          labels: |
+            org.opencontainers.image.title=wetsign
+            org.opencontainers.image.description=A human signature on every high-risk action, wired into what you already run
+            org.opencontainers.image.licenses=Apache-2.0
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  goreleaser:
+    name: GitHub release
+    needs: [tag, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Release notes from CHANGELOG.md
+        env:
+          REF: ${{ needs.tag.outputs.ref }}
+        run: scripts/release-notes.sh "$REF" > "$RUNNER_TEMP/release-notes.md"
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          # The release body is the version's section of CHANGELOG.md, not a list of commits.
+          args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ needs.tag.outputs.ref }}
+
+  npm:
+    name: npm package
+    needs: [tag, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Secrets cannot be read in a job's if:, so the token is checked here and the steps below follow it.
+      - name: NPM_TOKEN is set
+        id: token
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::notice title=npm package not published::The NPM_TOKEN secret is not set, so @cb-sigma/wetsign was not published. The rest of the release is unaffected."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.publish == 'true'
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+      - uses: actions/setup-node@v7
+        if: steps.token.outputs.publish == 'true'
+        with:
+          node-version: 24.22.1
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Dependencies
+        if: steps.token.outputs.publish == 'true'
+        run: cd web && npm ci
+      # The package's version is the tag's, whatever web/package.json says.
+      - name: Version from the tag
+        if: steps.token.outputs.publish == 'true'
+        env:
+          REF: ${{ needs.tag.outputs.ref }}
+        run: cd web && npm version "${REF#v}" --no-git-tag-version --allow-same-version
+      - name: Build
+        if: steps.token.outputs.publish == 'true'
+        run: cd web && npm run build
+      # A version already on npm is skipped, so a failed run can be re-run from the same tag. A prerelease
+      # (1.2.3-rc.1) goes to the dist-tag next, never latest.
+      - name: Publish
+        if: steps.token.outputs.publish == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          cd web
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm, skipped"
+            exit 0
+          fi
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          npm publish --provenance --access public --tag "$tag"

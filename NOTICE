@@ -1,0 +1,49 @@
+wetsign
+Copyright 2026 The wetsign Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes or is built with the third-party material below. Each part stays
+under its own licence.
+
+
+Go modules
+==========
+
+The library and the wetsign binary link these modules, among others:
+
+WebAuthn (github.com/go-webauthn/webauthn)
+    Licensed under the BSD 3-Clause licence.
+
+go-redis (github.com/redis/go-redis)
+    Licensed under the BSD 2-Clause licence.
+
+pgx (github.com/jackc/pgx)
+    Licensed under the MIT licence.
+
+go-oidc (github.com/coreos/go-oidc)
+    Licensed under the Apache License 2.0. Its NOTICE file reads:
+    CoreOS Project
+    Copyright 2014 CoreOS, Inc
+    This product includes software developed at CoreOS, Inc.
+    (http://www.coreos.com/).
+
+QR codes (rsc.io/qr)
+    Licensed under the BSD 3-Clause licence.
+
+YAML (go.yaml.in/yaml/v3)
+    Licensed under the MIT licence and the Apache License 2.0. Its NOTICE
+    file reads:
+    Copyright 2011-2016 Canonical Ltd.
+
+The other Go modules are under the Apache License 2.0, MIT, BSD-2-Clause,
+BSD-3-Clause or ISC licences, which each module carries in its own source.
+
+
+Go standard library and runtime
+===============================
+
+The binaries contain code of the Go project.
+    Copyright 2009 The Go Authors.
+    Licensed under the BSD 3-Clause licence.
+    https://go.dev/LICENSE

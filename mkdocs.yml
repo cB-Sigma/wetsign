@@ -1,0 +1,121 @@
+site_name: wetsign
+site_description: A human signature on every high-risk action, wired into what you already run.
+site_url: https://cb-sigma.github.io/wetsign/
+repo_url: https://github.com/cB-Sigma/wetsign
+repo_name: cB-Sigma/wetsign
+edit_uri: edit/main/docs/
+copyright: wetsign is licensed under the Apache License 2.0.
+
+docs_dir: docs
+exclude_docs: |
+  requirements.txt
+
+theme:
+  name: material
+  features:
+    - content.action.edit
+    - content.code.copy
+    - content.tabs.link
+    - navigation.indexes
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to system preference
+  icon:
+    repo: fontawesome/brands/github
+    edit: material/pencil
+
+plugins:
+  - search
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      # GitHub-style anchors, so links into the documents work on GitHub and on the site alike.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Quick start: getting-started/quickstart.md
+      - Install: getting-started/install.md
+  - How it works:
+      - Overview: how-it-works/overview.md
+      - Tiers: how-it-works/tiers.md
+      - Deployment modes: how-it-works/deployment-modes.md
+  - Approvers:
+      - Built-in: approvers/builtin.md
+      - OpenID Connect: approvers/oidc.md
+      - Duo: approvers/duo.md
+      - Bring your own: approvers/byo.md
+      - India: approvers/india.md
+  - Integrations:
+      - State: integrations/state.md
+      - Receipts: integrations/receipts.md
+      - Audit: integrations/audit.md
+      - Policy: integrations/policy.md
+      - Proxies: integrations/proxies.md
+  - Security:
+      - Threat model: security/threat-model.md
+      - Security model: security/security-model.md
+      - Agent test plan: security/agent-test-plan.md
+  - Reference:
+      - Configuration: reference/configuration.md
+      - Web component: reference/web-component.md
+      - Go API: reference/go-api.md
+  - Specification:
+      - Wire contract: spec/wire-contract.md
+  - Research:
+      - Bind every risky action to hardware: research/01-skydive-safe-web-actions.md
+      - Banks built this; websites still cannot: research/02-action-approval-prior-art.md
+      - Existing systems prove presence, not intent: research/03-approval-gate-on-existing-infra.md
