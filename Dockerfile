@@ -4,7 +4,7 @@
 
 # ---- build stage ----
 # Matches the go line in go.mod. CGO is off, so the binary is static and runs on distroless.
-FROM golang:1.26 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0
 
