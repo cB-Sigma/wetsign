@@ -127,6 +127,9 @@ A small working app, with tests, is in
 [examples/node-react](https://github.com/cB-Sigma/wetsign/tree/main/examples/node-react) on GitHub. Its README
 says how to run it.
 
+To see what the browser side notices without running anything, open [Try it](../playground/index.html): the same
+`<wetsign-guard>` on a pretend settings page, with the server's score and the approval simulated in your browser.
+
 ## Next
 
 - [Ask always, or only when it looks automated](../how-it-works/when-to-ask.md): how the score works, and its

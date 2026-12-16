@@ -1,4 +1,4 @@
-.PHONY: build test test-race lint vuln web check-assets e2e test-integration docker docs demo
+.PHONY: build test test-race lint vuln web check-assets e2e e2e-playground test-integration docker docs demo
 
 # Printed by `wetsign version` (main.version)
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -48,9 +48,15 @@ test-integration:
 docker:
 	docker build -t wetsign --build-arg VERSION=$(VERSION) .
 
-# The documentation site (pip install -r docs/requirements.txt)
+# The documentation site (pip install -r docs/requirements.txt). The "Try it" page (docs/playground/) needs the
+# browser bundle next to it; it is copied in, never committed twice. Try it with: cd site && python3 -m http.server
 docs:
 	mkdocs build --strict
+	cp gate/assets/wetsign.js site/playground/wetsign.js
+
+# The "Try it" page in a real browser, served under /wetsign/ as on GitHub Pages (needs Playwright, from e2e/).
+e2e-playground: docs
+	node e2e/playground.cjs site
 
 demo:
 	go run ./cmd/wetsign demo
