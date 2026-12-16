@@ -86,6 +86,8 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  # A static page (docs/playground/), not Markdown. The build copies the browser bundle next to it.
+  - Try it: playground/index.html
   - Getting started:
       - Node and React: getting-started/node-react.md
       - Quick start: getting-started/quickstart.md

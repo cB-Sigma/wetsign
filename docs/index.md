@@ -30,6 +30,9 @@ app.delete(
 `tier` is how the person must approve: **1** a passkey on this computer, **2** a security key, **3** their phone.
 Start with [Node and React](getting-started/node-react.md).
 
+To see what the page notices in your own browser, with no server and no install, open
+[Try it](playground/index.html).
+
 !!! warning "What has been proven, and what has not"
     Nothing in wetsign has been tested against OpenAI Skydive or any other real computer-use agent. One claim is
     enforceable: an action that requires an **attested hardware security key** cannot be completed without the key.

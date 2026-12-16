@@ -8,6 +8,7 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yml"
+      - "gate/assets/wetsign.js"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -34,6 +35,9 @@ jobs:
         run: pip install -r docs/requirements.txt
       - name: Build the site
         run: mkdocs build --strict
+      # The "Try it" page (docs/playground/) runs the real browser bundle; it is committed once, in gate/assets.
+      - name: Add the browser bundle to the "Try it" page
+        run: cp gate/assets/wetsign.js site/playground/wetsign.js
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
